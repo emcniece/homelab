@@ -70,6 +70,8 @@ spec:
               mountPath: /var/lib/grafana/dashboards/glyphdex
             - name: grafana-dashboards-belay
               mountPath: /var/lib/grafana/dashboards/belay
+            - name: grafana-dashboards-minutes
+              mountPath: /var/lib/grafana/dashboards/minutes
             - name: grafana-scrutiny-influxdb-token
               mountPath: /etc/secrets/scrutiny-influxdb
               readOnly: true
@@ -142,6 +144,9 @@ spec:
         - name: grafana-dashboards-belay
           configMap:
             name: grafana-dashboards-belay
+        - name: grafana-dashboards-minutes
+          configMap:
+            name: grafana-dashboards-minutes
         - name: grafana-scrutiny-influxdb-token
           secret:
             # Created out-of-band — see infra/monitoring/README.md.
