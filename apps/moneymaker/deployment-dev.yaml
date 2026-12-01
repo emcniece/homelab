@@ -89,12 +89,35 @@ spec:
               value: "true"
             - name: MOOMOO_TRADE_ENV
               value: "SIMULATE"
+            # Forward test of the multi-day momentum research cell at three
+            # hold lengths; positions carry across sessions (dry-run only).
             - name: STRATEGIES
-              value: "gap_and_go"
-            # Dry-run otherwise sizes against a fixed $100k ("scale" tier);
-            # match production's equity so tier limits and sizing line up.
+              value: "multi_day_momentum_2d,multi_day_momentum_3d,multi_day_momentum_5d"
+            # Between sessions, enforce stops on carried positions from OpenD
+            # extended-hours bars (needs the RSA key mounted below).
+            - name: OVERNIGHT_WATCH
+              value: "true"
+            # Mechanical test: no Claude regime sizing, ranking, or exits.
+            - name: USE_CLAUDE
+              value: "false"
+            # The research universe (96 symbols with data), not the screener.
+            - name: DYNAMIC_UNIVERSE
+              value: "false"
+            - name: WATCHLIST
+              value: "AAPL,ABNB,ADBE,AFRM,ALNY,AMAT,AMC,AMD,AMZN,ARM,AVGO,BB,BEAM,BNTX,CARG,CHPT,CHWY,COIN,COST,CRM,CRSP,CRWD,CSCO,CVNA,CVX,DASH,DDOG,DKNG,DOCU,EDIT,ENPH,ETSY,FCEL,FTNT,GME,GOOGL,HOOD,IBM,INTC,KLAC,LCID,LI,LRCX,LULU,LYFT,MDB,META,MRNA,MRVL,MSFT,MSTR,MU,NET,NFLX,NIO,NKE,NOW,NTLA,NVAX,NVDA,OKTA,ON,ORCL,OXY,PANW,PINS,PLTR,PLUG,PYPL,QCOM,RBLX,REGN,RIVN,ROKU,RUN,SEDG,SHOP,SMCI,SNAP,SNOW,SOFI,SRPT,TGT,TSLA,TWLO,TXN,U,UBER,UPST,VRTX,W,WMT,XOM,XPEV,ZM,ZS"
+            # Research-comparable sizing on a flat tier: $1k risk per trade,
+            # room for every hold length of every event, and no daily halt
+            # (a halt skips position management for the rest of the day).
+            - name: EQUITY_TIERS_JSON
+              value: ""
             - name: RISK_EQUITY_OVERRIDE
-              value: "320"
+              value: "100000"
+            - name: RISK_PER_TRADE
+              value: "0.01"
+            - name: MAX_OPEN_POSITIONS
+              value: "30"
+            - name: MAX_DAILY_LOSS
+              value: "0.5"
             # Only the secrets a dry-run engine uses. Deliberately not the
             # whole moneymaker-secrets: no trade-unlock password, and no
             # PUSHBULLET_ACCESS_TOKEN (its listener is part of OpenD's SMS
@@ -125,6 +148,12 @@ spec:
               mountPath: /app/output
             - name: premarket-scan
               mountPath: /app/output/premarket
+              readOnly: true
+            # Quote-only OpenD access for the extended-hours watch. The
+            # engine never builds a broker in DRY_RUN, and dev has no
+            # trade-unlock password.
+            - name: rsa-key
+              mountPath: /etc/moneymaker
               readOnly: true
           livenessProbe:
             httpGet:
@@ -161,3 +190,7 @@ spec:
         - name: premarket-scan
           persistentVolumeClaim:
             claimName: moneymaker-premarket-scan
+        - name: rsa-key
+          secret:
+            secretName: moneymaker-rsa-key
+            defaultMode: 0440  # see deployment.yaml: fsGroup needs group-read
