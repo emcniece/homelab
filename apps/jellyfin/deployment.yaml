@@ -32,8 +32,10 @@ spec:
           value: America/Vancouver
         # - name: JELLYFIN_DATA_DIR
         #   value: /config
-        image: jellyfin/jellyfin:latest
-        imagePullPolicy: Always
+        # Pinned to the exact build that was running as :latest (2026-11-25) so a
+        # pod restart can't silently pull a new release. Bump deliberately.
+        image: jellyfin/jellyfin:12.4.20261026-211555@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
+        imagePullPolicy: IfNotPresent
         name: jellyfin
         ports:
         - containerPort: 8096 # Web UI HTTP
@@ -45,10 +47,13 @@ spec:
         resources:
           requests:
             cpu: 100m
-            memory: 512Mi
+            memory: 1Gi
           limits:
             cpu: "4"
-            memory: 2Gi
+            # Was 2Gi: ffprobe alone hits ~1.75GB anon on Blu-ray ISOs/m2ts, and
+            # playback transcodes + CephFS page cache need headroom on top of that.
+            # 2Gi caused repeated OOM kills and socket throttling (buffering).
+            memory: 6Gi
             # Shared slot on k3s-07's Radeon 8060S render node (/dev/dri/renderD128)
             # for VAAPI transcoding; see infra/generic-device-plugin.
             devic.es/dri-render: 1
