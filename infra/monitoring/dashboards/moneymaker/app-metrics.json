@@ -25,6 +25,33 @@
           "text": "Prometheus",
           "value": "prometheus"
         }
+      },
+      {
+        "name": "engine",
+        "label": "Engine",
+        "type": "custom",
+        "query": "live : moneymaker-engine,dev : moneymaker-dev",
+        "current": {
+          "selected": true,
+          "text": "live",
+          "value": "moneymaker-engine"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "live",
+            "value": "moneymaker-engine"
+          },
+          {
+            "selected": false,
+            "text": "dev",
+            "value": "moneymaker-dev"
+          }
+        ],
+        "multi": false,
+        "includeAll": false,
+        "hide": 0,
+        "skipUrlSync": false
       }
     ]
   },
@@ -45,7 +72,7 @@
       },
       "targets": [
         {
-          "expr": "max(engine_halted)",
+          "expr": "max(engine_halted{kubernetes_name=\"$engine\"})",
           "refId": "A"
         }
       ],
@@ -89,7 +116,7 @@
       },
       "targets": [
         {
-          "expr": "max(engine_uptime_seconds)",
+          "expr": "max(engine_uptime_seconds{kubernetes_name=\"$engine\"})",
           "refId": "A"
         }
       ],
@@ -115,7 +142,7 @@
       },
       "targets": [
         {
-          "expr": "max(engine_open_positions)",
+          "expr": "max(engine_open_positions{kubernetes_name=\"$engine\"})",
           "refId": "A"
         }
       ],
@@ -161,7 +188,7 @@
       },
       "targets": [
         {
-          "expr": "60 * sum(rate(engine_ticks_total[5m]))",
+          "expr": "60 * sum(rate(engine_ticks_total{kubernetes_name=\"$engine\"}[5m]))",
           "refId": "A"
         }
       ]
@@ -182,7 +209,7 @@
       },
       "targets": [
         {
-          "expr": "sum(increase(engine_ticks_total{outcome=\"error\"}[5m]))",
+          "expr": "sum(increase(engine_ticks_total{kubernetes_name=\"$engine\",outcome=\"error\"}[5m]))",
           "refId": "A"
         }
       ],
@@ -223,7 +250,7 @@
       },
       "targets": [
         {
-          "expr": "sum(increase(moomoo_fill_timeouts_total[1h]))",
+          "expr": "sum(increase(moomoo_fill_timeouts_total{kubernetes_name=\"$engine\"}[1h]))",
           "refId": "A"
         }
       ],
@@ -268,17 +295,17 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, sum by (le)(rate(engine_tick_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.50, sum by (le)(rate(engine_tick_duration_seconds_bucket{kubernetes_name=\"$engine\"}[5m])))",
           "legendFormat": "p50",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, sum by (le)(rate(engine_tick_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le)(rate(engine_tick_duration_seconds_bucket{kubernetes_name=\"$engine\"}[5m])))",
           "legendFormat": "p95",
           "refId": "B"
         },
         {
-          "expr": "histogram_quantile(0.99, sum by (le)(rate(engine_tick_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.99, sum by (le)(rate(engine_tick_duration_seconds_bucket{kubernetes_name=\"$engine\"}[5m])))",
           "legendFormat": "p99",
           "refId": "C"
         }
@@ -305,7 +332,7 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le, role)(rate(anthropic_request_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, role)(rate(anthropic_request_duration_seconds_bucket{kubernetes_name=\"$engine\"}[5m])))",
           "legendFormat": "{{role}}",
           "refId": "A"
         }
@@ -332,7 +359,7 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le, operation)(rate(moomoo_request_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, operation)(rate(moomoo_request_duration_seconds_bucket{kubernetes_name=\"$engine\"}[5m])))",
           "legendFormat": "{{operation}}",
           "refId": "A"
         }
@@ -359,7 +386,7 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le, kind)(rate(yfinance_request_duration_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, kind)(rate(yfinance_request_duration_seconds_bucket{kubernetes_name=\"$engine\"}[5m])))",
           "legendFormat": "{{kind}}",
           "refId": "A"
         }
@@ -386,17 +413,17 @@
       },
       "targets": [
         {
-          "expr": "60 * sum by (role)(rate(anthropic_errors_total[5m]))",
+          "expr": "60 * sum by (role)(rate(anthropic_errors_total{kubernetes_name=\"$engine\"}[5m]))",
           "legendFormat": "anthropic/{{role}}",
           "refId": "A"
         },
         {
-          "expr": "60 * sum by (operation)(rate(moomoo_errors_total[5m]))",
+          "expr": "60 * sum by (operation)(rate(moomoo_errors_total{kubernetes_name=\"$engine\"}[5m]))",
           "legendFormat": "moomoo/{{operation}}",
           "refId": "B"
         },
         {
-          "expr": "60 * sum by (kind)(rate(yfinance_errors_total[5m]))",
+          "expr": "60 * sum by (kind)(rate(yfinance_errors_total{kubernetes_name=\"$engine\"}[5m]))",
           "legendFormat": "yfinance/{{kind}}",
           "refId": "C"
         }
@@ -418,12 +445,12 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, sum by (le)(rate(moomoo_fill_wait_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.50, sum by (le)(rate(moomoo_fill_wait_seconds_bucket{kubernetes_name=\"$engine\"}[5m])))",
           "legendFormat": "p50",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, sum by (le)(rate(moomoo_fill_wait_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le)(rate(moomoo_fill_wait_seconds_bucket{kubernetes_name=\"$engine\"}[5m])))",
           "legendFormat": "p95",
           "refId": "B"
         }
@@ -450,17 +477,17 @@
       },
       "targets": [
         {
-          "expr": "sum by (role)(rate(anthropic_input_tokens_total[5m]))",
+          "expr": "sum by (role)(rate(anthropic_input_tokens_total{kubernetes_name=\"$engine\"}[5m]))",
           "legendFormat": "input/{{role}}",
           "refId": "A"
         },
         {
-          "expr": "sum by (role)(rate(anthropic_output_tokens_total[5m]))",
+          "expr": "sum by (role)(rate(anthropic_output_tokens_total{kubernetes_name=\"$engine\"}[5m]))",
           "legendFormat": "output/{{role}}",
           "refId": "B"
         },
         {
-          "expr": "sum by (role)(rate(anthropic_cache_read_input_tokens_total[5m]))",
+          "expr": "sum by (role)(rate(anthropic_cache_read_tokens_total{kubernetes_name=\"$engine\"}[5m]))",
           "legendFormat": "cache_read/{{role}}",
           "refId": "C"
         }
@@ -482,7 +509,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(anthropic_cache_read_tokens_total[15m])) / (sum(rate(anthropic_cache_read_tokens_total[15m])) + sum(rate(anthropic_input_tokens_total[15m])))",
+          "expr": "sum(rate(anthropic_cache_read_tokens_total{kubernetes_name=\"$engine\"}[15m])) / (sum(rate(anthropic_cache_read_tokens_total{kubernetes_name=\"$engine\"}[15m])) + sum(rate(anthropic_input_tokens_total{kubernetes_name=\"$engine\"}[15m])))",
           "refId": "A"
         }
       ],

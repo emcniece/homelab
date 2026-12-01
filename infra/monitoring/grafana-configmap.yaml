@@ -34,6 +34,7 @@ data:
         jsonData:
           allowedHosts:
             - "http://moneymaker-engine.moneymaker.svc.cluster.local:9100"
+            - "http://moneymaker-dev.moneymaker.svc.cluster.local:9100"
       - name: Scrutiny InfluxDB
         type: influxdb
         uid: scrutiny-influxdb

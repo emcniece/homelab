@@ -17,6 +17,32 @@ spec:
       storage: 1Gi
   storageClassName: csi-rbd-sc
 ---
+# Scraped like moneymaker-engine's Service; its series carry
+# kubernetes_name="moneymaker-dev", which is what the Grafana dashboards'
+# Engine (live/dev) variable selects on — so dev never mixes into live panels.
+apiVersion: v1
+kind: Service
+metadata:
+  name: moneymaker-dev
+  namespace: moneymaker
+  labels:
+    app.kubernetes.io/name: moneymaker
+    app.kubernetes.io/component: engine-dev
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/path: "/metrics"
+    prometheus.io/port: "9100"
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: moneymaker
+    app.kubernetes.io/component: engine-dev
+  ports:
+    - name: metrics
+      port: 9100
+      targetPort: metrics
+      protocol: TCP
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
