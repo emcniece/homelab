@@ -1,0 +1,137 @@
+# Forward-test engine: same image and config as moneymaker-engine, but
+# DRY_RUN=true (no broker is ever constructed, so no orders can be placed)
+# and its own output PVC, so its trades.jsonl / audit log never mix with the
+# real-money ledger. Pick strategies to test with STRATEGIES (Strategy.name
+# list, see strategies/__init__.py ALL_STRATEGIES); unknown names crash at
+# boot rather than silently running the default set.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: moneymaker-dev-output
+  namespace: moneymaker
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: csi-rbd-sc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: moneymaker-dev
+  namespace: moneymaker
+  labels:
+    app.kubernetes.io/name: moneymaker
+    # Not "engine": the moneymaker-engine Service selects component=engine
+    # and OpenD's readinessProbe curls that Service.
+    app.kubernetes.io/component: engine-dev
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: moneymaker
+      app.kubernetes.io/component: engine-dev
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: moneymaker
+        app.kubernetes.io/component: engine-dev
+    spec:
+      restartPolicy: Always
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: engine
+          image: ghcr.io/emcniece/moneymaker:latest
+          imagePullPolicy: Always
+          command: ["python", "scheduler.py"]
+          envFrom:
+            - configMapRef:
+                name: moneymaker-config
+          # Explicit env wins over envFrom.
+          env:
+            - name: DRY_RUN
+              value: "true"
+            - name: MOOMOO_TRADE_ENV
+              value: "SIMULATE"
+            - name: STRATEGIES
+              value: "gap_and_go"
+            # Dry-run otherwise sizes against a fixed $100k ("scale" tier);
+            # match production's equity so tier limits and sizing line up.
+            - name: RISK_EQUITY_OVERRIDE
+              value: "320"
+            # Only the secrets a dry-run engine uses. Deliberately not the
+            # whole moneymaker-secrets: no trade-unlock password, and no
+            # PUSHBULLET_ACCESS_TOKEN (its listener is part of OpenD's SMS
+            # login relay — a second listener must not race production's).
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: moneymaker-secrets
+                  key: ANTHROPIC_API_KEY
+            - name: SEC_USER_AGENT
+              valueFrom:
+                secretKeyRef:
+                  name: moneymaker-secrets
+                  key: SEC_USER_AGENT
+          ports:
+            - name: metrics
+              containerPort: 9100
+              protocol: TCP
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "768Mi"
+          volumeMounts:
+            - name: output
+              mountPath: /app/output
+            - name: premarket-scan
+              mountPath: /app/output/premarket
+              readOnly: true
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 30
+            periodSeconds: 60
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 5
+            periodSeconds: 30
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+      tolerations:
+        - key: "maintenance"
+          operator: "Exists"
+          effect: "NoExecute"
+          tolerationSeconds: 60
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "2"
+      volumes:
+        - name: output
+          persistentVolumeClaim:
+            claimName: moneymaker-dev-output
+        - name: premarket-scan
+          persistentVolumeClaim:
+            claimName: moneymaker-premarket-scan

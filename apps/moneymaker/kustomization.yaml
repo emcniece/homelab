@@ -9,6 +9,7 @@ resources:
   - pvc.yaml
   - opend-deployment.yaml
   - deployment.yaml
+  - deployment-dev.yaml
   - service.yaml
   - sms-webhook-tunnel.yaml
   - cronjob-premarket-scan.yaml
