@@ -37,7 +37,7 @@ spec:
     spec:
       containers:
       - name: open-webui
-        image: ghcr.io/open-webui/open-webui:v0.13.3
+        image: ghcr.io/open-webui/open-webui:v0.13.5
         imagePullPolicy: IfNotPresent
         env:
         - {name: OLLAMA_BASE_URL, value: "http://ollama.ollama.svc.cluster.local:11434"}
@@ -74,6 +74,9 @@ spec:
         # Tool servers:
         #   web-fetch: fetches with custom headers/cookies (20-fetch-tools.yaml)
         #   context7: current library/framework docs (remote MCP, 2 tools)
+        #   browser: real headless Chromium (apps/playwright-mcp/, MCP, 25 tools)
+        # These seed the DB on first start only; the live value is the
+        # `tool_server.connections` row in webui.db (see README).
         - name: TOOL_SERVER_CONNECTIONS
           value: >-
             [{"type": "openapi", "url": "http://fetch-tools.open-webui.svc.cluster.local:8000",
@@ -86,7 +89,12 @@ spec:
               "path": "", "auth_type": "bearer", "key": "$(CONTEXT7_API_KEY)",
               "config": {"enable": true},
               "info": {"id": "context7", "name": "Context7",
-                       "description": "Up-to-date library and framework documentation"}}]
+                       "description": "Up-to-date library and framework documentation"}},
+             {"type": "mcp", "url": "http://playwright-mcp.playwright-mcp.svc.cluster.local:8931/mcp",
+              "path": "", "auth_type": "none", "key": "",
+              "config": {"enable": true},
+              "info": {"id": "browser", "name": "Browser",
+                       "description": "Real headless Chromium (Playwright): navigate, click, type, read page snapshots, run page JS. Passes JavaScript bot checks."}}]
         # Sandbox shell/files for the model (apps/open-terminal/). Shows up as
         # the terminal picker, file browser and terminal panel in chat.
         - name: TERMINAL_SERVER_CONNECTIONS

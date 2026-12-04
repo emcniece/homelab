@@ -1,0 +1,104 @@
+# Playwright MCP: a real (headless Chromium) browser that Open WebUI's models
+# drive over MCP: navigate, click, type, read the accessibility snapshot,
+# screenshot, run page JS. Gets through JavaScript challenges (e.g.
+# Cloudflare "Just a moment") that plain HTTP fetchers can't.
+# https://github.com/microsoft/playwright-mcp
+#
+# Upstream: "Playwright MCP is not a security boundary", and it has no auth.
+# The boundary is this pod, like apps/open-terminal:
+# - own namespace and ServiceAccount, no Kubernetes API token mounted
+# - NetworkPolicy (20-networkpolicy.yaml): only Open WebUI can reach it, and
+#   it can reach the internet but not the LAN or other cluster services
+# - non-root (uid 1000 `node`, from the image), no privilege escalation
+#
+# Registered in Open WebUI as MCP tool server `browser`
+# (TOOL_SERVER_CONNECTIONS in apps/open-webui/10-open-webui.yaml).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: playwright-mcp
+  namespace: playwright-mcp
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: playwright-mcp
+  namespace: playwright-mcp
+  labels:
+    app: playwright-mcp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: playwright-mcp
+  template:
+    metadata:
+      labels:
+        app: playwright-mcp
+    spec:
+      serviceAccountName: playwright-mcp
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+      - name: playwright-mcp
+        image: mcr.microsoft.com/playwright/mcp:v0.0.86
+        imagePullPolicy: IfNotPresent
+        # The image's ENTRYPOINT already passes --headless --browser chromium
+        # --no-sandbox (Chromium's own sandbox needs privileges the pod lacks).
+        args:
+        - --host=0.0.0.0
+        - --port=8931
+        # Host-header check: the in-cluster Service names Open WebUI uses.
+        - --allowed-hosts=playwright-mcp.playwright-mcp.svc.cluster.local:8931,playwright-mcp.playwright-mcp.svc.cluster.local,playwright-mcp:8931
+        # Profile in memory: each MCP session gets a fresh browser context,
+        # nothing (cookies, cf_clearance) persists across restarts.
+        - --isolated
+        # Close idle browsers after 10 min; the next tool call relaunches one.
+        - --idle-timeout=600000
+        # Real-Chrome UA instead of HeadlessChrome; fewer bot-check blocks.
+        - --user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36
+        - --viewport-size=1440x900
+        - --output-dir=/home/node/output
+        # Screenshots in tool results are mostly wasted on text-only models.
+        - --image-responses=omit
+        ports:
+        - {name: http, containerPort: 8931}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: "2"
+            memory: 3Gi
+        volumeMounts:
+        - {name: dshm, mountPath: /dev/shm}   # Chromium crashes with the default 64Mi /dev/shm
+        - {name: output, mountPath: /home/node/output}
+        # No HTTP health endpoint; /mcp rejects plain GETs, so probe the port.
+        readinessProbe:
+          tcpSocket: {port: http}
+          periodSeconds: 10
+        livenessProbe:
+          tcpSocket: {port: http}
+          periodSeconds: 30
+      volumes:
+      - name: dshm
+        emptyDir: {medium: Memory, sizeLimit: 1Gi}
+      - name: output
+        emptyDir: {sizeLimit: 2Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: playwright-mcp
+  namespace: playwright-mcp
+  labels:
+    app: playwright-mcp
+spec:
+  selector:
+    app: playwright-mcp
+  ports:
+  - {name: http, port: 8931, targetPort: http, protocol: TCP}

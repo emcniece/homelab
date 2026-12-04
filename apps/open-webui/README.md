@@ -74,19 +74,36 @@ channels 701, subagents 658, image_generation 570, chats 532, tasks 512,
 time 498, user_input 438, tools 425, web_search 412, notifications 346,
 code_interpreter 312; Web fetch server (6 tools) 1677.
 
-## Coding: Sandbox terminal, Context7, and the Coder model
+## Agents and coding: Sandbox, Browser, Context7
 
 | Piece | What | Config |
 |---|---|---|
-| **Sandbox** | Open Terminal (`apps/open-terminal/`): shell, files, builds | `TERMINAL_SERVER_CONNECTIONS` (id `sandbox`) |
+| **Sandbox** | Open Terminal (`apps/open-terminal/`): shell, files, builds, Python/Node, headless Chromium | `TERMINAL_SERVER_CONNECTIONS` (id `sandbox`); stored as `machines.connections` since 0.13.5 |
+| **Browser** | Playwright MCP (`apps/playwright-mcp/`): real headless Chromium, 25 `browser_*` tools, passes JavaScript bot checks | `TOOL_SERVER_CONNECTIONS` (type `mcp`, id `browser`, tool id `server:mcp:browser`) |
 | **Context7** | Remote MCP, current library docs (`resolve-library-id`, `query-docs`) | `TOOL_SERVER_CONNECTIONS` (type `mcp`, id `context7`, tool id `server:mcp:context7`) |
-| **Coder** | Workspace model: `qwen3:30b-a3b` + Sandbox + Context7 + Web fetch, short coding system prompt | `model` table, id `coder` |
+| **Agent** | Workspace model: `qwen3.8-flash-next` + Sandbox + Browser + Web fetch; system prompt explains when to use each | `model` table, id `agent` |
+| **Coder** | Workspace model: `qwen3:30b-a3b` + Sandbox + Context7 + Web fetch + Browser, short coding system prompt | `model` table, id `coder` |
 | **Coder (gpt-oss)** | Same tools and prompt on `gpt-oss:120b`: stronger, about half the speed | `model` table, id `coder-oss` |
+
+The plain Ollama models have no shell or browser, only Web fetch and Web
+Search from `models.default_metadata`. A plain model asked to run something
+will say it can't. Pick **Agent** or a **Coder** model, or select the
+Sandbox in the terminal picker and Browser in the + menu.
 
 Keys (`OPEN_TERMINAL_API_KEY`, `CONTEXT7_API_KEY`) are in the gitignored
 `01-secret.yaml` and substituted into the connection JSON with `$(VAR)`.
-Context7 isn't in `models.default_metadata`, so other chats don't pay for its
-tool schemas.
+Context7 and Browser aren't in `models.default_metadata`, so other chats
+don't pay for their tool schemas (Browser is ~5-6k tokens).
+
+Agent and the Browser connection were added 2026-11-30 through the app's own
+`Models` API and the `config` table (backup
+`backups/webui.db.pre-browser-agent-20261130.db` on the PVC), then the pod
+was restarted. Open WebUI exposes MCP tools as `<server id>_<tool>`
+(e.g. `browser_browser_navigate`).
+
+"VMs": the Sandbox is the model's machine. Open WebUI 0.13.4+ can also hand
+out per-user/chat machines through the Machines (Terminals) service, but that
+is under the Open WebUI Enterprise License and isn't deployed.
 
 **Why Coder isn't qwen3-coder.** With prose before a tool call, qwen3-coder
 often leaves out the `<tool_call>` opener. Ollama's qwen3coder (0.40.12-0.40.16)
