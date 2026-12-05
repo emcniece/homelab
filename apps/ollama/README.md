@@ -169,3 +169,70 @@ generation and a fresh ~3k-token prompt, `think: false`, temperature 0.
 qwen3 and gpt-oss are within run-to-run noise. flash-next was ~8% slower in
 two runs. Context7 tool calls stayed 6/6 on all three. The script is a
 plain `/api/generate` loop (any client in the cluster can run it).
+
+## qwen4:35b-a3b and tuning for the 8060S (2026-12-05)
+
+Qwen4-35B-A3B needs Ollama 0.40.21+. Despite the name it has 56.4B total
+parameters (3B active); Ollama's `qwen4:35b-a3b` is Q4_K_M, 33.6 GiB plus a
+0.9 GB vision projector. Ollama runs it with its built-in MTP head
+(speculative decoding, `--spec-type draft-mtp`).
+
+The **Agent** model in Open WebUI uses `qwen4:35b-a3b-mtp2`, the same weights
+with `draft_num_predict 2` (`modelfiles/qwen4-35b-a3b-mtp2.Modelfile`).
+Re-create it after pulling a new `qwen4:35b-a3b`.
+
+### Compared with qwen3:30b-a3b
+
+llama-bench (llama.cpp v1.1.1, Mesa 26.2, flash attention, q8_0 KV,
+`-b/-ub 2048`), no speculative decoding:
+
+| Model | 4k prompt | gen | 2k prompt after 32k | gen after 32k |
+|---|---|---|---|---|
+| qwen3:30b-a3b | 1,872 tok/s | **88** | 533 | 49 |
+| qwen4 Ollama Q4_K_M | 1,452 | 58 | **958** | **52** |
+| qwen4 Unsloth UD-IQ4_XS (29.8 GiB) | 1,496 | 52 | 985 | 47 |
+| qwen4 Unsloth UD-Q4_K_XL (33.7 GiB) | 1,452 | 48 | 967 | 43 |
+
+qwen3 is faster on short prompts. qwen4 keeps its speed as context grows,
+which is what agent and research chats need. Ollama's Q4_K_M is the
+fastest qwen4 quant here. Tool calls (Context7- and browser-style schemas)
+were 6/6 for both models.
+
+### What was tuned, and what made no difference
+
+| Knob | Result | Setting |
+|---|---|---|
+| MTP draft length (`draft_num_predict`) | **Biggest win.** Ollama defaults to 4. Through Ollama, 2 gave +30-41% generation (Mesa 25.2: code 55→74, prose at 39k 42→59 tok/s). In llama-server: 0/2/3/4/6/8 gave code 57/79/72/61/47/30 tok/s; at 4, prose was slower than no MTP | 2, in the Modelfile |
+| Mesa RADV 25.2 (Ubuntu 24.04) → 26.3 (kisak-mesa PPA) | Prompt +7% at 10-39k tokens, generation +4-10% | `images/ollama-vulkan`, tag `0.40.21-mesa26` |
+| Flash attention | Required. Without it, prompt reading at 32k context falls from 945 to 139 tok/s | on (already) |
+| KV cache q8_0 vs f16 | Same speed (generation at 32k: 51.5 vs 49.5 tok/s); q8_0 uses half the memory | q8_0 (already) |
+| `-ub` 512/1024/2048/4096 | Prompt 1,293/1,354/1,447/1,479 tok/s at 4k. 4096 is only +2% and needs a bigger compute buffer | 2048 (Ollama's default here) |
+| Cooperative matrix (`GGML_VK_DISABLE_COOPMAT=1`) | Off is 15% slower on prompts | on (default) |
+
+Combined, against Ollama 0.40.21's defaults on Mesa 25.2: generation
+55→81.5 tok/s for code and 42→61.6 tok/s for prose at 39k context; prompt
+reading ~1,050-1,130 tok/s at 10-39k.
+
+GPU clocks: left at `auto`. Under load, `auto` already reaches:
+- generation: sclk ~2.89 GHz (max 2.9) at ~95 W
+- prompt reading: sclk ~2.65-2.7 GHz at 108-113 W. The clock stays below
+  maximum there, which looks like a power cap.
+
+Forcing `power_dpm_force_performance_level=high` pins sclk at 2.9 GHz and
+fclk at 2000 MHz. It measured prompt 1,449 vs 1,455 tok/s and generation
+58.7 vs 57.9 tok/s (+1.4%), so it isn't set.
+
+Power cap: prompt reading holds the whole SoC at ~110 W (RAPL on pve4) in
+the host's `balanced` platform profile. Setting the `performance` profile
+(`echo performance > /sys/firmware/acpi/platform_profile` on pve4) raises it
+to 130-140 W, but measured only +3% (2026-12-05):
+
+| Profile | pp4096 | pp16384 | tg256 | SoC power while reading | GPU temp |
+|---|---|---|---|---|---|
+| balanced | 1,441-1,455 | 1,312 | 57.9 | 107-111 W | ~65 °C |
+| performance | 1,488 | 1,349 | 57.9 | 127-140 W | up to 80 °C |
+
+The +25% power and +15 °C aren't worth it, so pve4 stays on `balanced`.
+The profile resets to `balanced` on reboot.
+
+Raw results: `/models/bench/results/` on the models PV.
