@@ -81,7 +81,7 @@ code_interpreter 312; Web fetch server (6 tools) 1677.
 | **Sandbox** | Open Terminal (`apps/open-terminal/`): shell, files, builds, Python/Node, headless Chromium | `TERMINAL_SERVER_CONNECTIONS` (id `sandbox`); stored as `machines.connections` since 0.13.5 |
 | **Browser** | Playwright MCP (`apps/playwright-mcp/`): real headless Chromium, 25 `browser_*` tools, passes JavaScript bot checks | `TOOL_SERVER_CONNECTIONS` (type `mcp`, id `browser`, tool id `server:mcp:browser`) |
 | **Context7** | Remote MCP, current library docs (`resolve-library-id`, `query-docs`) | `TOOL_SERVER_CONNECTIONS` (type `mcp`, id `context7`, tool id `server:mcp:context7`) |
-| **Agent** | Workspace model: `qwen3.8-flash-next` + Sandbox + Browser + Web fetch; system prompt explains when to use each | `model` table, id `agent` |
+| **Agent** | Workspace model: `qwen4:35b-a3b-mtp2` (since 2026-12-05; was `qwen3.8-flash-next`) + Sandbox + Browser + Web fetch; system prompt explains when to use each. ~1,000 tok/s prompt reading, 60-80 tok/s generation | `model` table, id `agent` |
 | **Coder** | Workspace model: `qwen3:30b-a3b` + Sandbox + Context7 + Web fetch + Browser, short coding system prompt | `model` table, id `coder` |
 | **Coder (gpt-oss)** | Same tools and prompt on `gpt-oss:120b`: stronger, about half the speed | `model` table, id `coder-oss` |
 
@@ -98,7 +98,10 @@ don't pay for their tool schemas (Browser is ~5-6k tokens).
 Agent and the Browser connection were added 2026-11-30 through the app's own
 `Models` API and the `config` table (backup
 `backups/webui.db.pre-browser-agent-20261130.db` on the PVC), then the pod
-was restarted. Open WebUI exposes MCP tools as `<server id>_<tool>`
+was restarted. Agent was moved to `qwen4:35b-a3b-mtp2` on 2026-12-05
+(backup `backups/webui.db.pre-qwen4-agent-20261205.db`). After changing a
+model's base, refresh the model list (`GET /api/models?refresh=true`, or
+reload the UI), or chats get "Model not found". Open WebUI exposes MCP tools as `<server id>_<tool>`
 (e.g. `browser_browser_navigate`).
 
 "VMs": the Sandbox is the model's machine. Open WebUI 0.13.4+ can also hand
@@ -119,6 +122,7 @@ Measured with Context7's schemas, 6 trials each (2026-11-11):
 | qwen3:30b-a3b | hyphenated | 6/6 |
 | gpt-oss:120b | hyphenated | 6/6 |
 | qwen3.8-flash-next (UD-Q3_K_XL) | hyphenated | 6/6 |
+| qwen4:35b-a3b (2026-12-05) | hyphenated | 6/6 |
 
 Speed on the 8060S (Vulkan, 32k context, 100% GPU): gpt-oss:120b (64 GB
 resident) reads prompts at ~630 tok/s and generates ~34 tok/s; the 30B

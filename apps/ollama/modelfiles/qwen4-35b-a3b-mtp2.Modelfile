@@ -1,0 +1,11 @@
+# qwen4:35b-a3b with a shorter MTP draft (2 instead of Ollama's default 4).
+# On the 8060S each extra draft token costs more than it saves: measured
+# 2026-12-05 through Ollama 0.40.21, generation went from 42-57 to 59-81
+# tok/s (+30-47%) depending on content and context (apps/ollama/README.md).
+#
+#   kubectl -n ollama exec -i deploy/ollama -- sh -c 'cat > /tmp/m && ollama create qwen4:35b-a3b-mtp2 -f /tmp/m' \
+#     < apps/ollama/modelfiles/qwen4-35b-a3b-mtp2.Modelfile
+#
+# Re-run after pulling a new qwen4:35b-a3b.
+FROM qwen4:35b-a3b
+PARAMETER draft_num_predict 2
