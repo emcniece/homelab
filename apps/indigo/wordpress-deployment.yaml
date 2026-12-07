@@ -1,0 +1,188 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wordpress
+  namespace: indigo
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app: wordpress
+  template:
+    metadata:
+      labels:
+        app: wordpress
+    spec:
+      containers:
+        - name: wordpress
+          # images/wordpress: official image + phpredis.
+          image: ghcr.io/emcniece/wordpress:php8.5-apache
+          imagePullPolicy: Always
+          resources:
+            requests:
+              cpu: 100m
+              memory: 1Gi
+            limits:
+              cpu: "6"
+              memory: 3Gi
+          ports:
+            - containerPort: 80
+              name: wordpress
+          # A static file, so the probe needs a free Apache worker but no PHP:
+          # it fails when every worker is stuck, which is the hang to catch.
+          # Liveness is lenient (~2 min) so a busy-but-working pod isn't
+          # restarted mid-burst; readiness pulls a hung pod out of rotation
+          # sooner, so Traefik answers 503 instead of hanging the request.
+          readinessProbe:
+            httpGet:
+              path: /wp-includes/images/blank.gif
+              port: 80
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /wp-includes/images/blank.gif
+              port: 80
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 10
+            failureThreshold: 6
+          volumeMounts:
+            - name: wordpress-data
+              mountPath: /var/www/html
+            - name: php-overrides
+              mountPath: /usr/local/etc/php/conf.d/zz-indigo-overrides.ini
+              subPath: zz-indigo-overrides.ini
+            - name: apache-mpm
+              mountPath: /etc/apache2/mods-available/mpm_prefork.conf
+              subPath: mpm_prefork.conf
+          env:
+            - name: WORDPRESS_DB_HOST
+              value: mysql-service
+            - name: WORDPRESS_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-secret
+                  key: MYSQL_PASSWORD
+            - name: WORDPRESS_DB_USER
+              value: wordpress
+            - name: WORDPRESS_DB_NAME
+              value: wordpress
+            # Read by wp-config.php on every request (getenv_docker), so
+            # these apply even though the image only writes wp-config.php
+            # once. WP-Cron runs from wp-cron-cronjob.yaml instead of on page
+            # views; Redis is the sidecar below (Redis Object Cache plugin).
+            - name: WORDPRESS_CONFIG_EXTRA
+              value: |
+                define('DISABLE_WP_CRON', true);
+                define('WP_REDIS_HOST', 'localhost');
+                define('WP_REDIS_PORT', 6379);
+        - name: redis
+          image: redis:7-alpine
+          # Pure cache: no persistence, and evict instead of erroring when
+          # full (stays under the container memory limit).
+          args:
+            - --maxmemory
+            - 96mb
+            - --maxmemory-policy
+            - allkeys-lru
+            - --save
+            - ""
+            - --appendonly
+            - "no"
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 400m
+              memory: 256Mi
+          ports:
+            - containerPort: 6379
+              name: redis    
+      # Prefer the pve1 VM (k3s-04): its E5-2696 v2 runs PHP ~2x faster
+      # single-threaded than the X5650 hosts (pve2/pve3) under k3s-05/06, and
+      # renders here are CPU-bound (~1.5s CPU for an emc2.build page). MySQL
+      # carries the same preference, which keeps the pair on one node. Only a
+      # node preference: pod-affinity terms are scored by a separate plugin,
+      # and the scheduler normalises each plugin to the same 0-100 range, so
+      # mixing the two made "follow MySQL" tie with "pick the fast node".
+      # Preferred, not required: if k3s-04 is down they run elsewhere.
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - key: topology.kubernetes.io/zone
+                operator: In
+                values: [pve1]
+      tolerations:
+      - key: "maintenance"
+        operator: "Exists"
+        effect: "NoExecute"
+        tolerationSeconds: 30
+      # ndots:2 resolves external names directly instead of walking the
+      # node's lab.emc2.build search domain first. No public nameservers:
+      # they can't resolve cluster Services (homelab docs: DNS Model).
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "2"
+      volumes:
+        - name: wordpress-data
+          persistentVolumeClaim:
+            claimName: indigo-wp
+        - name: php-overrides
+          configMap:
+            name: wordpress-php-overrides
+        - name: apache-mpm
+          configMap:
+            name: wordpress-apache-mpm
+---
+kind: Service
+apiVersion: v1
+metadata:
+  name: wordpress-service
+  namespace: indigo
+spec:
+  selector:
+    app: wordpress
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 80
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.middlewares: default-http-to-https-redirect@kubernetescrd,indigo-ratelimit@kubernetescrd
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+  name: indigo
+  namespace: indigo
+spec:
+  ingressClassName: traefik
+  tls:
+  - hosts:
+    - indigo.emc2.build
+    secretName: indigo-tls
+  rules:
+  - host: indigo.emc2.build
+    http:
+      paths:
+      - backend:
+          service:
+            name: wordpress-service
+            port:
+              number: 80
+        path: /
+        pathType: Prefix

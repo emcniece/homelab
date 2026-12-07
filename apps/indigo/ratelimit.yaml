@@ -1,0 +1,19 @@
+# Per-source-IP rate limit, attached to the main indigo Ingress
+# (wordpress-deployment.yaml). Same values as apps/emc2.build.
+#
+# NOTE: indigo.emc2.build is proxied through Cloudflare, so with depth 0 the
+# "source IP" is the Cloudflare edge, not the visitor; every visitor routed
+# through the same Cloudflare PoP shares one bucket.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: ratelimit
+  namespace: indigo
+spec:
+  rateLimit:
+    average: 30
+    burst: 60
+    period: 1s
+    sourceCriterion:
+      ipStrategy:
+        depth: 0
