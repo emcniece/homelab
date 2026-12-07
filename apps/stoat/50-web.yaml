@@ -1,0 +1,106 @@
+# Web client and the Caddy router in front of everything.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: stoat
+  labels: {app: web}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: web}
+  template:
+    metadata:
+      labels: {app: web}
+    spec:
+      containers:
+        - name: web
+          # Upstream pins this pre-v0.17.0 build (bug in for-web v0.16.3).
+          image: ghcr.io/stoatchat/for-web:7e46da7
+          envFrom:
+            - configMapRef: {name: web-env}
+          ports:
+            - {containerPort: 5000, name: http}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 512Mi}
+          readinessProbe:
+            tcpSocket: {port: 5000}
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: stoat
+spec:
+  selector: {app: web}
+  ports:
+    - {name: http, port: 5000, targetPort: 5000}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: caddy
+  namespace: stoat
+  labels: {app: caddy}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: caddy}
+  template:
+    metadata:
+      labels: {app: caddy}
+    spec:
+      initContainers:
+        # Upstream's `assets` git submodule, at the commit self-hosted pins.
+        - name: assets
+          image: alpine/git:latest
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              cd /srv/assets
+              git init -q .
+              git remote add origin https://github.com/stoatchat/whitelabel-assets.git
+              git fetch -q --depth 1 origin e091f5a5a9e226706229d2213f65d81ac93306e1
+              git checkout -q FETCH_HEAD
+              rm -rf .git
+          volumeMounts:
+            - {name: assets, mountPath: /srv/assets}
+      containers:
+        - name: caddy
+          image: caddy:2-alpine
+          ports:
+            - {containerPort: 80, name: http}
+          volumeMounts:
+            - {name: config, mountPath: /etc/caddy/Caddyfile, subPath: Caddyfile, readOnly: true}
+            - {name: config, mountPath: /stoat.json, subPath: stoat.json, readOnly: true}
+            - {name: assets, mountPath: /srv/assets, readOnly: true}
+            - {name: caddy-data, mountPath: /data}
+            - {name: caddy-config, mountPath: /config}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 256Mi}
+          readinessProbe:
+            tcpSocket: {port: 80}
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap: {name: stoat-config}
+        - name: assets
+          emptyDir: {}
+        - name: caddy-data
+          emptyDir: {}
+        - name: caddy-config
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: caddy
+  namespace: stoat
+spec:
+  selector: {app: caddy}
+  ports:
+    - {name: http, port: 80, targetPort: 80}

@@ -1,0 +1,68 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mongo-data
+  namespace: stoat
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: csi-rbd-sc
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: database
+  namespace: stoat
+  labels: {app: database}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: database}
+  template:
+    metadata:
+      labels: {app: database}
+    spec:
+      # MongoDB 5+ needs AVX, and k3s-04 is the only node with it. The
+      # fallback upstream suggests for old CPUs is mongo:4.4, which is EOL.
+      nodeSelector:
+        avx: "true"
+      securityContext:
+        fsGroup: 999
+      containers:
+        - name: mongo
+          image: mongo:8
+          ports:
+            - {containerPort: 27017, name: mongo}
+          volumeMounts:
+            - {name: data, mountPath: /data/db}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          readinessProbe:
+            exec:
+              command: ["mongosh", "--quiet", "--eval", "db.runCommand('ping').ok"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["mongosh", "--quiet", "--eval", "db.runCommand('ping').ok"]
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: mongo-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: database
+  namespace: stoat
+spec:
+  selector: {app: database}
+  ports:
+    - {name: mongo, port: 27017, targetPort: 27017}

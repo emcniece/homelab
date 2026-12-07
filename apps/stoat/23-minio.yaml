@@ -1,0 +1,101 @@
+# S3 storage for uploads (autumn). Upstream ships pgsty/silo, a MinIO fork.
+# Everything in it is encrypted with REVOLT__FILES__ENCRYPTION_KEY: lose that
+# key and the files are unreadable.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: minio-data
+  namespace: stoat
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: csi-rbd-sc
+  resources:
+    requests:
+      storage: 25Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minio
+  namespace: stoat
+  labels: {app: minio}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: minio}
+  template:
+    metadata:
+      labels: {app: minio}
+    spec:
+      containers:
+        - name: silo
+          image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+          args: ["server", "/data"]
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef: {name: stoat-secrets, key: REVOLT__FILES__S3__ACCESS_KEY_ID}
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: stoat-secrets, key: REVOLT__FILES__S3__SECRET_ACCESS_KEY}
+          ports:
+            - {containerPort: 9000, name: s3}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 1Gi}
+          readinessProbe:
+            httpGet: {path: /minio/health/ready, port: 9000}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /minio/health/live, port: 9000}
+            initialDelaySeconds: 30
+            periodSeconds: 30
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: minio-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio
+  namespace: stoat
+spec:
+  selector: {app: minio}
+  ports:
+    - {name: s3, port: 9000, targetPort: 9000}
+---
+# Upstream's createbuckets service. Idempotent; safe to re-apply (delete the
+# finished Job first, Jobs are immutable).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: createbuckets
+  namespace: stoat
+spec:
+  backoffLimit: 10
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: mc
+          image: pgsty/mc:RELEASE.2026-11-12T00-00-00Z
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              until mc alias set minio http://minio:9000 "$S3_KEY" "$S3_SECRET" && mc ready minio; do
+                echo 'Waiting for minio...'; sleep 2
+              done
+              mc mb --ignore-existing minio/revolt-uploads
+          env:
+            - name: MC_CONFIG_DIR
+              value: /tmp/mc
+            - name: S3_KEY
+              valueFrom:
+                secretKeyRef: {name: stoat-secrets, key: REVOLT__FILES__S3__ACCESS_KEY_ID}
+            - name: S3_SECRET
+              valueFrom:
+                secretKeyRef: {name: stoat-secrets, key: REVOLT__FILES__S3__SECRET_ACCESS_KEY}
