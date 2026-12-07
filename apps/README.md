@@ -4,11 +4,12 @@ This directory contains all the Kubernetes manifests for migrating WordPress sit
 
 ## Directory Structure
 
-### WordPress Sites (4 total)
+### WordPress Sites (5 total)
 - `./createsleeprepeat/` - createsleeprepeat.ca
 - `./echoandflow/` - echoandflow.ca  
 - `./emc2.build/` - emc2.build
 - `./kamloopsdentalsociety/` - kamloopsdentalsociety.ca
+- `./indigo/` - indigo.emc2.build (new install, not migrated: Divi 5 + WooCommerce + Stripe)
 
 ### Media Applications (9 total)
 - `./plex/` - plex.lab.emc2.build

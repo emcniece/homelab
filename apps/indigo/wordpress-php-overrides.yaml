@@ -1,0 +1,24 @@
+---
+# PHP runtime overrides for the WordPress container. Mounted into
+# /usr/local/etc/php/conf.d/ so the official wordpress image picks it up
+# automatically. Same values as apps/emc2.build, which runs the same stack
+# (Divi 5 + WooCommerce): the image's opcache default (128M, 4000 files)
+# can't hold it, so scripts would be recompiled from CephFS on every request.
+# revalidate_freq=60 cuts the per-include stat() calls to CephFS; edited
+# PHP files (plugin updates etc.) are picked up within a minute.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wordpress-php-overrides
+  namespace: indigo
+data:
+  zz-indigo-overrides.ini: |
+    memory_limit = 512M
+    max_execution_time = 300
+    max_input_time = 600
+    upload_max_filesize = 64M
+    post_max_size = 64M
+    opcache.memory_consumption = 256
+    opcache.interned_strings_buffer = 32
+    opcache.max_accelerated_files = 20000
+    opcache.revalidate_freq = 60
