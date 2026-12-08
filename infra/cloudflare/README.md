@@ -11,6 +11,9 @@ Terraform for Cloudflare resources in the `emc2.build` account. Manages:
   `wordpress_waf_sites` that blocks probes for dotfiles, dumps, backups and
   logs at the edge. Scanner bursts were knocking single-pod WordPress sites
   offline (see the module's comments).
+- **Zone settings** (`zone-settings.tf`): Always Use HTTPS on each zone in
+  `wordpress_waf_sites`, adopted with `import` blocks since a setting
+  always exists.
 - The **LAN service records** (`lab-dns.tf`): one A record per
   `*.lab.emc2.build` host, pointing at the homelab Traefik LoadBalancer.
 
@@ -85,6 +88,7 @@ Create the token under My Profile → API Tokens → Create Custom Token, with:
   `wordpress_waf_sites`: emc2.build, createsleeprepeat.ca, echoandflow.ca,
   kamloopsdentalsociety.com). kamloopsdentalsociety.com is in a different
   Cloudflare account, so pick it under that account's zones.
+- Zone → Zone Settings: Edit (same zones as Zone WAF), for `zone-settings.tf`.
 - Zone → Cache Purge: Purge (emc2.build). Not used by Terraform; lets
   `POST /zones/<id>/purge_cache` clear stale edge copies, e.g. after a
   routing change on music.emc2.build.
