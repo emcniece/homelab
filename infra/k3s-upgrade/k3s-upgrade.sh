@@ -199,13 +199,15 @@ node_ready() {
   [ "${r%% *}" = True ] || { echo "$1 Ready: $r" >&2; return 1; }
 }
 # readyz NODE PATH: the apiserver on NODE itself (not the VIP) answers PATH with "ok".
+# --request-timeout: without it one hung connection to a server (hop 7, k3s-03) blocked a
+# single check for minutes and used up the whole wait.
 readyz() {
-  local o; o=$(kubectl --server "https://$(node_ip "$1"):6443" get --raw "$2" 2>&1)
+  local o; o=$(kubectl --server "https://$(node_ip "$1"):6443" --request-timeout=10s get --raw "$2" 2>&1)
   [ "$o" = ok ] || { echo "$1 $2: $(echo "$o" | tail -3)" >&2; return 1; }
 }
 api_ready()  { readyz "$1" /readyz; }
 etcd_ready() { readyz "$1" /readyz/etcd; }
-api_ver()    { kubectl --server "https://$(node_ip "$1"):6443" get --raw /version 2>/dev/null \
+api_ver()    { kubectl --server "https://$(node_ip "$1"):6443" --request-timeout=10s get --raw /version 2>/dev/null \
                  | python3 -c 'import json,sys; print(json.load(sys.stdin)["gitVersion"])'; }
 on_version() { local v; v=$(kubelet_ver "$1"); [ "$v" = "$2" ] || { echo "$1 kubelet reports ${v:-nothing}" >&2; return 1; }; }
 api_on_version() { local v; v=$(api_ver "$1"); [ "$v" = "$2" ] || { echo "$1 apiserver reports ${v:-nothing}" >&2; return 1; }; }
