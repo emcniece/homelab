@@ -169,7 +169,9 @@ step() {
 
 # ---------------------------------------------------------------- helpers
 need() { command -v "$1" >/dev/null 2>&1 || { echo "required command not found: $1" >&2; exit 1; }; }
-kubectl() { command kubectl --context "$KUBE_CONTEXT" "$@"; }
+# --request-timeout: a hung API connection otherwise blocks a check for minutes (hop 10,
+# k3s-01: 19 min of waiting with every pod Ready). Per-request, so drain is unaffected.
+kubectl() { command kubectl --context "$KUBE_CONTEXT" --request-timeout=30s "$@"; }
 # ver_ge A B: true if version A >= B
 ver_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -1)" = "$2" ]; }
 minor_of() { echo "$1" | sed -E 's/^v?1\.([0-9]+).*/\1/'; }
