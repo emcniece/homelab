@@ -1,0 +1,19 @@
+# CloudNativePG operator configuration (the operator reads this ConfigMap at startup;
+# restart deploy/cnpg-controller-manager after changing it).
+#
+# The operator itself is installed from upstream's static manifest:
+#   kubectl --context homelab apply --server-side --force-conflicts \
+#     -f https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.26/releases/cnpg-1.26.3.yaml
+# Upgrade one minor version at a time. Running 1.26.3 since 2026-12-10 (was 1.24.1).
+#
+# ENABLE_INSTANCE_MANAGER_INPLACE_UPDATES: an operator upgrade replaces the instance manager
+# inside the running Postgres pods instead of rolling them (no restart, no switchover).
+# 1.24.4 and 1.25.4 went fully in place; 1.26.3 changed the pod spec, so it still rolled
+# every cluster once (replicas, then each primary restarted in place).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cnpg-controller-manager-config
+  namespace: cnpg-system
+data:
+  ENABLE_INSTANCE_MANAGER_INPLACE_UPDATES: "true"
