@@ -11,7 +11,7 @@
 # this list what pods see: a host missing here doesn't resolve in-cluster.
 #
 # The list is every *.lab.emc2.build host with an Ingress or IngressRoute on
-# the homelab cluster. lab, jellyfin, plex and pve1-3 already have records
+# the homelab cluster. lab, jellyfin and pve1-3 already have records
 # created by hand in the dashboard and aren't managed here. A new LAN service
 # needs its hostname added below.
 
@@ -36,7 +36,6 @@ locals {
     "lidarr",
     "navidrome",
     "openbao",
-    "plexpy",
     "prometheus",
     "prowlarr",
     "radarr",
