@@ -2,6 +2,19 @@
 
 MetalLB provides LoadBalancer services for bare-metal Kubernetes clusters. This cluster uses **Layer 2 mode** for VIP management.
 
+## Version
+
+MetalLB **v0.15.3**, installed from upstream's native manifest (no Helm). Upgraded on
+2026-12-10 from v0.13.9 via v0.14.9 during the k3s upgrade, with no LoadBalancer IP outage:
+
+```bash
+kubectl --context homelab apply --server-side --force-conflicts \
+  -f https://raw.githubusercontent.com/metallb/metallb/v0.15.3/config/manifests/metallb-native.yaml
+```
+
+The orphaned k3s Addon `kube-system/metallb-crds` refers to a manifest file that no longer
+exists on the servers, so k3s does not re-apply the old CRDs. Leave the Addon object alone.
+
 ## Current Configuration
 
 ### IP Address Pool
