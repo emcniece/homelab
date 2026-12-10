@@ -18,19 +18,6 @@ spec:
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
-  name: plex-home-emc2-build-letsencrypt-tls
-  namespace: traefik-system
-spec:
-  secretName: plex-home-emc2-build-letsencrypt-tls
-  issuerRef:
-    name: letsencrypt-prod
-    kind: ClusterIssuer
-  dnsNames:
-  - plex.home.emc2.build
----
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
   name: sonarr-home-emc2-build-letsencrypt-tls
   namespace: traefik-system
 spec:

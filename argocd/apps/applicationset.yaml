@@ -62,9 +62,6 @@ spec:
         repoURL: https://github.com/emcniece/homelab.git
         targetRevision: main
         path: "{{ .path.path }}"
-        directory:
-          recurse: true
-          exclude: "{*example*,*-job.yaml,*-transfer.yaml,values.yaml}"
       destination:
         server: https://kubernetes.default.svc
         # Only used by objects that don't set metadata.namespace.
@@ -79,3 +76,36 @@ spec:
       syncPolicy:
         syncOptions:
           - RespectIgnoreDifferences=true
+  # Per-app settings, keyed by directory name (apps/<name>):
+  # - Kustomize dirs get no `directory:` block, so Argo detects Kustomize
+  #   (with one, it applies kustomization.yaml as if it were a manifest).
+  # - Apps in the auto-sync list sync on every push to main and revert manual
+  #   changes (selfHeal), except replica counts. prune stays off. Add an app
+  #   here once its diff is clean and it has been synced by hand once.
+  #   (Setting auto-sync on the Application itself doesn't stick: the
+  #   ApplicationSet owns it and puts the template back.)
+  templatePatch: |
+    spec:
+      source:
+        repoURL: https://github.com/emcniece/homelab.git
+    {{- if not (has .path.basename (list "moneymaker" "scrutiny")) }}
+        directory:
+          recurse: true
+          exclude: "{*example*,*-job.yaml,*-transfer.yaml,values.yaml}"
+    {{- end }}
+    {{- if has .path.basename (list
+          "aurral" "calibre-downloader" "calibre-web" "claude-code-router"
+          "createsleeprepeat" "deluge" "echoandflow" "emby" "emc2.build"
+          "etherpad" "feishin" "glyphdex" "heimdall" "home-assistant"
+          "homelable" "homepage" "homer" "indigo" "jellyfin"
+          "kamloopsdentalsociety" "lidarr" "media" "navidrome" "ollama"
+          "open-terminal" "open-webui" "organizr-v2" "outline" "planka"
+          "playwright-mcp" "pocket-id" "prowlarr" "radarr" "sabnzbd"
+          "searxng" "slskd" "sonarr" "stegastamp" "stoat" "tdarr" "wolf") }}
+      syncPolicy:
+        automated:
+          prune: false
+          selfHeal: true
+        syncOptions:
+          - RespectIgnoreDifferences=true
+    {{- end }}

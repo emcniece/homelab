@@ -5,6 +5,9 @@ kind: AppProject
 metadata:
   name: homelab-apps
   namespace: argocd
+  annotations:
+    # Before the ApplicationSet, which fails if its project doesn't exist yet.
+    argocd.argoproj.io/sync-wave: "-1"
 spec:
   description: Workloads under apps/
   sourceRepos:
