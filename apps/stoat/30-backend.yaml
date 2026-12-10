@@ -1,0 +1,317 @@
+# Stoat backend services (stoatchat/stoatchat v0.16.5). Each reads
+# /Revolt.toml from stoat-config and its secrets from stoat-secrets, whose
+# REVOLT__SECTION__KEY env vars override the matching config keys.
+# Same template for all eight: keep them in step when bumping the version.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: stoat
+  labels: {app: api}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: api}
+  template:
+    metadata:
+      labels: {app: api}
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/stoatchat/api:v0.16.5
+          envFrom:
+            - secretRef: {name: stoat-secrets}
+          volumeMounts:
+            - {name: config, mountPath: /Revolt.toml, subPath: Revolt.toml, readOnly: true}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 512Mi}
+          ports:
+            - {containerPort: 14702, name: http}
+          readinessProbe:
+            tcpSocket: {port: 14702}
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap: {name: stoat-config}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: stoat
+spec:
+  selector: {app: api}
+  ports:
+    - {name: http, port: 14702, targetPort: 14702}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: events
+  namespace: stoat
+  labels: {app: events}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: events}
+  template:
+    metadata:
+      labels: {app: events}
+    spec:
+      containers:
+        - name: events
+          image: ghcr.io/stoatchat/events:v0.16.5
+          envFrom:
+            - secretRef: {name: stoat-secrets}
+          volumeMounts:
+            - {name: config, mountPath: /Revolt.toml, subPath: Revolt.toml, readOnly: true}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 512Mi}
+          ports:
+            - {containerPort: 14703, name: http}
+          readinessProbe:
+            tcpSocket: {port: 14703}
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap: {name: stoat-config}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: events
+  namespace: stoat
+spec:
+  selector: {app: events}
+  ports:
+    - {name: http, port: 14703, targetPort: 14703}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autumn
+  namespace: stoat
+  labels: {app: autumn}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: autumn}
+  template:
+    metadata:
+      labels: {app: autumn}
+    spec:
+      containers:
+        - name: autumn
+          image: ghcr.io/stoatchat/file-server:v0.16.5
+          envFrom:
+            - secretRef: {name: stoat-secrets}
+          volumeMounts:
+            - {name: config, mountPath: /Revolt.toml, subPath: Revolt.toml, readOnly: true}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 1Gi}
+          ports:
+            - {containerPort: 14704, name: http}
+          readinessProbe:
+            tcpSocket: {port: 14704}
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap: {name: stoat-config}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: autumn
+  namespace: stoat
+spec:
+  selector: {app: autumn}
+  ports:
+    - {name: http, port: 14704, targetPort: 14704}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: january
+  namespace: stoat
+  labels: {app: january}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: january}
+  template:
+    metadata:
+      labels: {app: january}
+    spec:
+      containers:
+        - name: january
+          image: ghcr.io/stoatchat/proxy:v0.16.5
+          envFrom:
+            - secretRef: {name: stoat-secrets}
+          volumeMounts:
+            - {name: config, mountPath: /Revolt.toml, subPath: Revolt.toml, readOnly: true}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 512Mi}
+          ports:
+            - {containerPort: 14705, name: http}
+          readinessProbe:
+            tcpSocket: {port: 14705}
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap: {name: stoat-config}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: january
+  namespace: stoat
+spec:
+  selector: {app: january}
+  ports:
+    - {name: http, port: 14705, targetPort: 14705}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gifbox
+  namespace: stoat
+  labels: {app: gifbox}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: gifbox}
+  template:
+    metadata:
+      labels: {app: gifbox}
+    spec:
+      containers:
+        - name: gifbox
+          image: ghcr.io/stoatchat/gifbox:v0.16.5
+          envFrom:
+            - secretRef: {name: stoat-secrets}
+          volumeMounts:
+            - {name: config, mountPath: /Revolt.toml, subPath: Revolt.toml, readOnly: true}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 256Mi}
+          ports:
+            - {containerPort: 14706, name: http}
+          readinessProbe:
+            tcpSocket: {port: 14706}
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap: {name: stoat-config}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gifbox
+  namespace: stoat
+spec:
+  selector: {app: gifbox}
+  ports:
+    - {name: http, port: 14706, targetPort: 14706}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crond
+  namespace: stoat
+  labels: {app: crond}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: crond}
+  template:
+    metadata:
+      labels: {app: crond}
+    spec:
+      containers:
+        - name: crond
+          image: ghcr.io/stoatchat/crond:v0.16.5
+          envFrom:
+            - secretRef: {name: stoat-secrets}
+          volumeMounts:
+            - {name: config, mountPath: /Revolt.toml, subPath: Revolt.toml, readOnly: true}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 256Mi}
+      volumes:
+        - name: config
+          configMap: {name: stoat-config}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pushd
+  namespace: stoat
+  labels: {app: pushd}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: pushd}
+  template:
+    metadata:
+      labels: {app: pushd}
+    spec:
+      containers:
+        - name: pushd
+          image: ghcr.io/stoatchat/pushd:v0.16.5
+          envFrom:
+            - secretRef: {name: stoat-secrets}
+          volumeMounts:
+            - {name: config, mountPath: /Revolt.toml, subPath: Revolt.toml, readOnly: true}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 256Mi}
+      volumes:
+        - name: config
+          configMap: {name: stoat-config}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: voice-ingress
+  namespace: stoat
+  labels: {app: voice-ingress}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: voice-ingress}
+  template:
+    metadata:
+      labels: {app: voice-ingress}
+    spec:
+      containers:
+        - name: voice-ingress
+          image: ghcr.io/stoatchat/voice-ingress:v0.16.5
+          envFrom:
+            - secretRef: {name: stoat-secrets}
+          volumeMounts:
+            - {name: config, mountPath: /Revolt.toml, subPath: Revolt.toml, readOnly: true}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 256Mi}
+          ports:
+            - {containerPort: 8500, name: http}
+          readinessProbe:
+            tcpSocket: {port: 8500}
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap: {name: stoat-config}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: voice-ingress
+  namespace: stoat
+spec:
+  selector: {app: voice-ingress}
+  ports:
+    - {name: http, port: 8500, targetPort: 8500}

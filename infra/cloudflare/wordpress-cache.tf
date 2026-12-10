@@ -35,6 +35,7 @@ locals {
   # bypass list above, so keep the rule off them entirely.
   wordpress_cache_bypass_hosts = [
     "utensil.emc2.build",
+    "stoat.emc2.build",
   ]
 
   wordpress_cache_expression = join(" and ", concat(

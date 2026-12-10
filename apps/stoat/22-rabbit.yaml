@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rabbit-data
+  namespace: stoat
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: csi-rbd-sc
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rabbit
+  namespace: stoat
+  labels: {app: rabbit}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: rabbit}
+  template:
+    metadata:
+      labels: {app: rabbit}
+    spec:
+      # RabbitMQ names its node (and its data directory) after the hostname;
+      # a fixed one keeps the data usable across pod restarts.
+      hostname: rabbit
+      securityContext:
+        fsGroup: 999
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:4
+          env:
+            - {name: RABBITMQ_DEFAULT_USER, value: rabbituser}
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom:
+                secretKeyRef: {name: stoat-secrets, key: REVOLT__RABBIT__PASSWORD}
+          ports:
+            - {containerPort: 5672, name: amqp}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/rabbitmq}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          readinessProbe:
+            exec: {command: ["rabbitmq-diagnostics", "-q", "ping"]}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 10
+          livenessProbe:
+            exec: {command: ["rabbitmq-diagnostics", "-q", "ping"]}
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: rabbit-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbit
+  namespace: stoat
+spec:
+  selector: {app: rabbit}
+  ports:
+    - {name: amqp, port: 5672, targetPort: 5672}

@@ -1,0 +1,162 @@
+# Stoat configuration, translated from stoatchat/self-hosted's
+# generate_config.sh output for stoat.emc2.build.
+#
+# Secrets (VAPID, file encryption key, LiveKit key/secret, RabbitMQ and MinIO
+# passwords) are NOT here: they go in the stoat-secrets Secret as REVOLT__*
+# env vars, which override the matching Revolt.toml keys. Create them with
+# ./generate-secrets.sh.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: stoat-config
+  namespace: stoat
+data:
+  Revolt.toml: |
+    [hosts]
+    app = "https://stoat.emc2.build"
+    api = "https://stoat.emc2.build/api"
+    events = "wss://stoat.emc2.build/ws"
+    autumn = "https://stoat.emc2.build/autumn"
+    january = "https://stoat.emc2.build/january"
+    gifbox = "https://stoat.emc2.build/gifbox"
+
+    [hosts.livekit]
+    worldwide = "wss://stoat.emc2.build/livekit"
+
+    # Upstream defaults, spelled out so the Service names they rely on are
+    # visible here.
+    [database]
+    mongodb = "mongodb://database"
+    redis = "redis://redis/"
+
+    [rabbit]
+    host = "rabbit"
+    port = 5672
+    username = "rabbituser"
+    # password: REVOLT__RABBIT__PASSWORD
+
+    [files.s3]
+    endpoint = "http://minio:9000"
+    # Upstream uses virtual-host buckets with Docker network aliases
+    # (revolt-uploads.minio); path-style avoids needing those in-cluster.
+    path_style_buckets = true
+    region = "minio"
+    default_bucket = "revolt-uploads"
+    # access_key_id / secret_access_key: REVOLT__FILES__S3__*
+
+    [api.registration]
+    # Public instance: sign-up needs an invite code (see README).
+    invite_only = true
+
+    [api.security]
+    # Behind the Cloudflare proxy: take the client IP from CF-Connecting-IP.
+    trust_cloudflare = true
+
+    [api.livekit.nodes.worldwide]
+    url = "http://livekit:7880"
+    lat = 0.0
+    lon = 0.0
+
+    [features]
+    assets = "https://stoat.emc2.build/stoat-assets"
+
+    [features.limits.new_user]
+    video_resolution = [1920, 1080]
+    video_aspect_ratio = [0.3, 10]
+
+    [features.limits.default]
+    video_resolution = [1920, 1080]
+    video_aspect_ratio = [0.3, 10]
+
+  # Caddy serves the self-hosted Caddyfile's routes on :80; Traefik terminates
+  # TLS in front of it. Kept as Caddy (not Traefik middlewares) for the
+  # Location header rewrites and the static /.well-known and asset routes.
+  Caddyfile: |
+    {
+    	admin off
+    }
+
+    :80 {
+    	route /.well-known/stoat {
+    		uri strip_prefix /.well-known/stoat
+    		header {
+    			Access-Control-Allow-Origin *
+    		}
+    		file_server {
+    			root /stoat.json
+    		}
+    	}
+
+    	route /api* {
+    		uri strip_prefix /api
+    		reverse_proxy http://api:14702 {
+    			header_down Location "^/" "/api/"
+    		}
+    	}
+
+    	route /ws {
+    		uri strip_prefix /ws
+    		reverse_proxy http://events:14703 {
+    			header_down Location "^/" "/ws/"
+    		}
+    	}
+
+    	route /autumn* {
+    		uri strip_prefix /autumn
+    		reverse_proxy http://autumn:14704 {
+    			header_down Location "^/" "/autumn/"
+    		}
+    	}
+
+    	route /january* {
+    		uri strip_prefix /january
+    		reverse_proxy http://january:14705 {
+    			header_down Location "^/" "/january/"
+    		}
+    	}
+
+    	route /gifbox* {
+    		uri strip_prefix /gifbox
+    		reverse_proxy http://gifbox:14706 {
+    			header_down Location "^/" "/gifbox/"
+    		}
+    	}
+
+    	route /livekit* {
+    		uri strip_prefix /livekit
+    		reverse_proxy http://livekit:7880 {
+    			header_down Location "^/" "/livekit/"
+    		}
+    	}
+
+    	route /ingress* {
+    		uri strip_prefix /ingress
+    		reverse_proxy http://voice-ingress:8500 {
+    			header_down Location "^/" "/ingress/"
+    		}
+    	}
+
+    	route /stoat-assets* {
+    		uri strip_prefix /stoat-assets/
+    		header {
+    			Cache-Control no-cache
+    		}
+    		file_server {
+    			root /srv/assets
+    		}
+    	}
+
+    	reverse_proxy http://web:5000
+    }
+
+  stoat.json: '{"api":"https://stoat.emc2.build/api"}'
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-env
+  namespace: stoat
+data:
+  VITE_HOST: stoat.emc2.build
+  VITE_API_URL: https://stoat.emc2.build/api
+  VITE_DEV_GIFBOX_URL: https://stoat.emc2.build/gifbox
