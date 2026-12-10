@@ -13,3 +13,4 @@ apps/claude-code-router/01-secret.yaml
 # k3s-upgrade.sh: local copies of etcd snapshots hold every cluster Secret
 infra/k3s-upgrade/snapshots/
 infra/k3s-upgrade/*.lock/
+infra/cert-manager/cert-manager-core.yaml
