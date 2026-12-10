@@ -98,10 +98,10 @@ spec:
           "createsleeprepeat" "deluge" "echoandflow" "emby" "emc2.build"
           "etherpad" "feishin" "glyphdex" "heimdall" "home-assistant"
           "homelable" "homepage" "homer" "indigo" "jellyfin"
-          "kamloopsdentalsociety" "lidarr" "media" "navidrome" "ollama"
+          "kamloopsdentalsociety" "lidarr" "media" "moneymaker" "navidrome" "ollama"
           "open-terminal" "open-webui" "organizr-v2" "outline" "planka"
           "playwright-mcp" "pocket-id" "prowlarr" "radarr" "sabnzbd"
-          "searxng" "slskd" "sonarr" "stegastamp" "stoat" "tdarr" "wolf") }}
+          "scrutiny" "searxng" "slskd" "sonarr" "stegastamp" "stoat" "tdarr" "wolf") }}
       syncPolicy:
         automated:
           prune: false
