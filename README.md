@@ -23,11 +23,8 @@
 
 ## Deploy Automation
 
-Roles and resources must be configured in the cluster before Github Actions can be used:
-
-```sh
-export KUBECONFIG=~/.kube/config-homelab
-kubectl apply -f ci/gh_actions/
-```
-
-Inspiration: https://nicwortel.nl/blog/2022/continuous-deployment-to-kubernetes-with-github-actions
+Manifests are applied by hand with `kubectl --context homelab apply -f ...` until Argo CD takes over
+(draft on the `argocd` branch). The GitHub Actions push deploy (`.github/workflows/deploy.yaml`,
+`ci/gh_actions/`) was removed on 2026-12-10: it only ever applied `apps/example/nginx.yaml`, had been
+failing on every push, and its cluster ServiceAccount no longer existed.
+`.github/workflows/wordpress-image.yaml` (WordPress image build) is unaffected.
