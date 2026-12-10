@@ -1,0 +1,88 @@
+# kube-vip: holds the Kubernetes API VIP 192.168.10.30 on whichever control-plane
+# node owns the kube-system/plndr-cp-lock lease (ARP mode). Every agent, kubeconfig
+# and CI job reaches the API through it.
+#
+# Services mode is off (svc_enable=false): MetalLB hands out LoadBalancer IPs.
+#
+# History: originally deployed by k3s from /var/lib/rancher/k3s/server/manifests/vip.yaml
+# (Addon kube-system/vip; RBAC from vip-rbac.yaml). Those files are gone from all three
+# servers but the Addon objects remain and still "own" these objects through the
+# objectset.rio.cattle.io/* annotations. k3s never acts on an Addon whose file is
+# missing, so that's harmless. Don't delete the Addons: that's the path that removes
+# what they own. Changes are now applied from here:
+#
+#   kubectl --context homelab apply -f infra/kube-vip/
+#
+# Restarts are normal: kube-vip exits on purpose when it loses the lease, e.g. when the
+# apiserver is briefly slow, and the next leader takes the VIP.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: kube-vip-ds
+  namespace: kube-system
+spec:
+  selector:
+    matchLabels:
+      name: kube-vip-ds
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        name: kube-vip-ds
+    spec:
+      serviceAccountName: kube-vip
+      hostNetwork: true
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/master
+                    operator: Exists
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: Exists
+      tolerations:
+        - effect: NoSchedule
+          operator: Exists
+        - effect: NoExecute
+          operator: Exists
+      containers:
+        - name: kube-vip
+          image: ghcr.io/kube-vip/kube-vip:v1.3.2
+          imagePullPolicy: IfNotPresent
+          args: ["manager"]
+          env:
+            - name: address
+              value: "192.168.10.30"
+            - name: port
+              value: "6443"
+            - name: vip_interface
+              value: eth0
+            - name: vip_cidr
+              value: "32"
+            - name: vip_arp
+              value: "true"
+            - name: cp_enable
+              value: "true"
+            - name: cp_namespace
+              value: kube-system
+            - name: svc_enable
+              value: "false"
+            - name: vip_ddns
+              value: "false"
+            - name: vip_leaderelection
+              value: "true"
+            - name: vip_leaseduration
+              value: "15"
+            - name: vip_renewdeadline
+              value: "10"
+            - name: vip_retryperiod
+              value: "2"
+          securityContext:
+            capabilities:
+              add: ["NET_ADMIN", "NET_RAW", "SYS_TIME"]
