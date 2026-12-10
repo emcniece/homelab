@@ -17,23 +17,10 @@ argocd/
 
 `infra/` is not covered yet. See "Phase 2" below.
 
-## Kubernetes version: decide this first
+## Versions
 
-The cluster runs **k3s v1.25.12**. Argo CD 3.4-3.6 are tested only on
-Kubernetes 1.32-1.37. The last release tested on 1.25 was **2.11**
-(chart `argo/argo-cd` 6.x), which no longer gets security fixes.
-
-The options:
-
-1. **Upgrade k3s first (recommended).** 1.25 → 1.3x means one minor version
-   at a time. It's overdue anyway: 1.25 has been end-of-life since late 2023.
-2. **Install Argo CD 2.11 now**, and upgrade Argo along with k3s later. This
-   works, but it puts an unpatched control plane next to cluster-admin
-   credentials. Keep the UI LAN-only (it is: `*.lab.emc2.build`) if you do
-   this.
-
-Pick a chart version to match with `helm search repo argo/argo-cd --versions`
-and pin it with `--version`.
+Argo CD v3.6.6, chart `argo/argo-cd` **10.20.9**, on k3s v1.36.7 (upgraded
+2026-12-10, PR #19). Argo CD 3.6 supports Kubernetes 1.32-1.37.
 
 ## Bootstrap
 
@@ -45,7 +32,7 @@ and pin it with `--version`.
 helm repo add argo https://argoproj.github.io/argo-helm
 helm upgrade --install argocd argo/argo-cd \
   --kube-context homelab -n argocd --create-namespace \
-  --version <chart version> -f argocd/install/values.yaml
+  --version 10.20.9 -f argocd/install/values.yaml
 
 # 3. Admin password, then log in at https://argocd.lab.emc2.build
 kubectl --context homelab -n argocd get secret argocd-initial-admin-secret \
@@ -96,34 +83,32 @@ whose manifest was never deleted.
 The Jobs stay in git as a record. Moving them to an `archive/` dir would make
 the exclude globs unnecessary.
 
-Gitignored Secrets (`secret.yaml`, `01-secret.yaml`, …) are invisible to Argo
-and are never pruned, because Argo only deletes objects carrying its tracking
-annotation. They keep being applied by hand until there's a secrets tool.
+## Secrets
 
-## Secrets (do before or alongside)
+Secret values live in OpenBao, not git (`infra/openbao/README.md`). Each app
+has `externalsecret-<name>.yaml` files, which Argo syncs like any manifest;
+External Secrets turns them into the real Secrets. Argo never touches those
+Secrets: External Secrets owns them (ownerReference), and Argo only prunes
+objects that carry its own tracking label.
 
-A few committed Secret manifests (in `apps/` and `infra/`) hold real values,
-and this repo is public. Rotate those credentials, since anything committed
-stays in git history. Then either gitignore those files like the others, or
-move to SOPS + age (with the ksops plugin) or Sealed Secrets, so Argo can
-manage Secrets too.
+External Secrets fills in defaults on every ExternalSecret, so Argo uses
+server-side diff (`controller.diff.server.side` in `install/values.yaml`);
+otherwise all 64 would show OutOfSync forever.
 
-## Retiring the GitHub Actions deploy
+ExternalSecrets for namespaces deployed from other repos are in
+`infra/external-secrets/secrets/` and stay applied by hand until Phase 2.
 
-After Argo is running:
+## The GitHub Actions deploy
 
-- delete `.github/workflows/deploy.yaml`
-- `kubectl delete -f ci/gh_actions/` and delete that dir
-- remove the repo secrets `KUBERNETES_SECRET`, `TAILSCALE_OAUTH_CLIENT_ID`
-  and `TAILSCALE_OAUTH_SECRET`, and revoke the Tailscale OAuth client
-
-`wordpress-image.yaml` stays: CI builds images, Argo deploys manifests.
+Already retired (PR #20): `deploy.yaml`, `ci/gh_actions/` and the repo
+secrets are gone. `wordpress-image.yaml` stays: CI builds images, Argo deploys
+manifests.
 
 ## Phase 2: infra/
 
 `infra/` mixes Helm values, plain manifests, Terraform and scripts, so it
 needs hand-written Applications, not a directory generator. In order:
-cert-manager, metallb, traefik, ceph-csi, then the rest. Use sync waves
+cert-manager, metallb, traefik, openbao + external-secrets, ceph-csi, then the rest. Use sync waves
 (`argocd.argoproj.io/sync-wave`) so CRDs and storage come before
 apps. Argo CD itself stays a Helm install, or later becomes a self-managed
 Application.

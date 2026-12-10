@@ -5,7 +5,7 @@
 #   helm repo add argo https://argoproj.github.io/argo-helm
 #   helm upgrade --install argocd argo/argo-cd \
 #     --kube-context homelab -n argocd --create-namespace \
-#     --version <pin; see README "Kubernetes version"> \
+#     --version 10.20.9 \
 #     -f argocd/install/values.yaml
 
 global:
@@ -23,6 +23,10 @@ configs:
   params:
     # Traefik terminates TLS; argocd-server speaks plain HTTP behind it.
     server.insecure: true
+    # Diff against what the API server would store (defaults included).
+    # External Secrets defaults fields on every ExternalSecret; a client-side
+    # diff shows those as permanent drift.
+    controller.diff.server.side: "true"
   cm:
     # The repo is public, so no repository credentials are needed.
     # No SSO for now: log in as admin (initial password is in the

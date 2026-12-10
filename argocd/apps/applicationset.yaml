@@ -6,8 +6,8 @@
 # - preserveResourcesOnDeletion: deleting this ApplicationSet (or an
 #   Application it generated) leaves the workloads running.
 # - directory.exclude keeps the following out of Argo:
-#     *example*       placeholder Secrets (01-secret.example.yaml etc.) that
-#                     would overwrite the real, gitignored Secrets
+#     *example*       example Secrets (01-secret.example.yaml etc.) that
+#                     would overwrite the real ones
 #     *-job.yaml,     one-off migration/import/dump Jobs; re-running
 #     *-transfer.yaml database-import-job.yaml would restore an old dump
 #                     over a live database
@@ -16,9 +16,9 @@
 #   resources: list.
 # - Replica counts are ignored, so `kubectl scale` (emby, plex at 0) sticks.
 #
-# Gitignored Secrets (secret.yaml, 01-secret.yaml, ...) aren't in git, so
-# Argo never sees them; it also never prunes them, because it only deletes
-# objects carrying its own tracking annotation.
+# Secret values come from OpenBao: apps carry externalsecret-*.yaml, which
+# Argo syncs; External Secrets owns the resulting Secrets, so Argo neither
+# changes nor prunes them.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
