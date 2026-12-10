@@ -96,19 +96,6 @@ spec:
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
-  name: plexpy-home-emc2-build-letsencrypt-tls
-  namespace: traefik-system
-spec:
-  secretName: plexpy-home-emc2-build-letsencrypt-tls
-  issuerRef:
-    name: letsencrypt-prod
-    kind: ClusterIssuer
-  dnsNames:
-  - plexpy.home.emc2.build
----
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
   name: emby-home-emc2-build-letsencrypt-tls
   namespace: traefik-system
 spec:

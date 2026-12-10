@@ -1,0 +1,19 @@
+# LAN-only allowlist for *.lab.emc2.build. Use it from any Ingress with
+#   traefik.ingress.kubernetes.io/router.middlewares: default-lan-only@kubernetescrd
+# (IngressRoutes in other namespaces need their own copy: Traefik doesn't allow
+# cross-namespace references from IngressRoutes here.)
+#
+# Why: the public WordPress sites share this Traefik, and the router forwards
+# 443 to it, so anyone who sends Host: <app>.lab.emc2.build to the public IP
+# reaches the app. The hostnames are public in Certificate Transparency logs.
+# Traefik sees real client IPs (externalTrafficPolicy: Local).
+#   192.168.0.0/16  LAN (and Tailscale, which arrives SNATed from the subnet router)
+#   10.42.0.0/16    pods, which resolve *.lab to Traefik too
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: lan-only
+  namespace: default
+spec:
+  ipAllowList:
+    sourceRange: ["192.168.0.0/16", "10.42.0.0/16"]

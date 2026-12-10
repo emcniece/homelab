@@ -9,6 +9,8 @@ spec:
   routes:
   - kind: Rule
     match: Host(`ha.lab.emc2.build`)
+    middlewares:
+    - name: lan-only # infra/traefik/lan-only.yaml
     services:
     - name: home-assistant
       port: 8123

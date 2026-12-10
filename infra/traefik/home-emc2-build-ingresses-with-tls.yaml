@@ -166,29 +166,6 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: plexpy-home-emc2-build-routing
-  namespace: default
-spec:
-  ingressClassName: traefik
-  tls:
-  - hosts:
-    - plexpy.home.emc2.build
-    secretName: plexpy-home-emc2-build-letsencrypt-tls
-  rules:
-  - host: "plexpy.home.emc2.build"
-    http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: home-emc2-build-wildcard
-            port:
-              number: 80
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
   name: emby-home-emc2-build-routing
   namespace: default
 spec:
