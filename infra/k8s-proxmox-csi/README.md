@@ -1,5 +1,11 @@
 # K8s Proxmox CSI
 
+
+> **Secrets now live in OpenBao** (2026-12-10). Values are at `homelab/csi-proxmox/<secret-name>` and
+> the `externalsecret-*.yaml` files here sync them into the cluster; see
+> `infra/openbao/README.md`. Any copy-a-secret-file or `kubectl apply` steps for
+> Secrets below are superseded.
+
 https://blog.stonegarden.dev/articles/2024/06/k8s-proxmox-csi/
 
 Label each K8s VM: ctrl-00, ctrl-01 etc. work-00, work-01 etc.

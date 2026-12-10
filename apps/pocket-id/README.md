@@ -1,5 +1,11 @@
 # Pocket ID
 
+
+> **Secrets now live in OpenBao** (2026-12-10). Values are at `homelab/pocket-id/<secret-name>` and
+> the `externalsecret-*.yaml` files here sync them into the cluster; see
+> `infra/openbao/README.md`. Any copy-a-secret-file or `kubectl apply` steps for
+> Secrets below are superseded.
+
 Passkey-only OIDC identity provider, published at **https://id.emc2.build**.
 Single sign-on for homelab apps (currently: Outline).
 

@@ -3,7 +3,8 @@
 
 # Apply postgres and prerequisites
 kubectl apply -f 01-namespace.yaml
-kubectl apply -f 02-postgres-secret.yaml
+# postgres-secret comes from OpenBao (externalsecret-postgres-secret.yaml)
+kubectl apply -f externalsecret-postgres-secret.yaml
 kubectl apply -f 03-postgres-pvc.yaml
 kubectl apply -f 03a-postgres-init-configmap.yaml
 kubectl apply -f 04-postgres-deployment.yaml

@@ -1,5 +1,11 @@
 # Homelable
 
+
+> **Secrets now live in OpenBao** (2026-12-10). Values are at `homelab/homelable/<secret-name>` and
+> the `externalsecret-*.yaml` files here sync them into the cluster; see
+> `infra/openbao/README.md`. Any copy-a-secret-file or `kubectl apply` steps for
+> Secrets below are superseded.
+
 Network diagram / infra visualization tool (https://github.com/Pouzor/homelable).
 Scans configured CIDRs with `nmap`, imports Proxmox/MQTT inventory, and shows
 live up/down status.

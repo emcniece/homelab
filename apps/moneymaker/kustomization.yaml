@@ -15,9 +15,13 @@ resources:
   - cronjob-premarket-scan.yaml
   - backup-pvc.yaml
   - backup-cronjob.yaml
-  # Secrets are created out-of-band — never commit them:
-  #   moneymaker-secrets  → see secret.yaml.example
-  #   opend-config        → see opend-secret.yaml.example
+  # Secret values live in OpenBao (homelab/moneymaker/<name>); these sync them.
+  # The *.example files document the keys.
+  - externalsecret-ghcr-pull.yaml
+  - externalsecret-moneymaker-rsa-key.yaml
+  - externalsecret-moneymaker-secrets.yaml
+  - externalsecret-opend-config.yaml
+  - externalsecret-sms-webhook-tunnel.yaml
 
 images:
   # Pin to a digest in production. `latest` is fine for homelab iteration.

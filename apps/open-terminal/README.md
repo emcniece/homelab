@@ -1,5 +1,11 @@
 # Open Terminal
 
+
+> **Secrets now live in OpenBao** (2026-12-10). Values are at `homelab/open-terminal/<secret-name>` and
+> the `externalsecret-*.yaml` files here sync them into the cluster; see
+> `infra/openbao/README.md`. Any copy-a-secret-file or `kubectl apply` steps for
+> Secrets below are superseded.
+
 A sandboxed Linux machine that Open WebUI's models drive through a REST
 API: shell commands, files, git, Node 22 / Python 3.12 builds, headless
 Chromium. Upstream: https://github.com/open-webui/open-terminal (image

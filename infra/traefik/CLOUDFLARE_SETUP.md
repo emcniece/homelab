@@ -1,5 +1,11 @@
 # Cloudflare DNS Verification Setup
 
+
+> **Secrets now live in OpenBao** (2026-12-10). Values are at `homelab/cert-manager/<secret-name>` and
+> the `externalsecret-*.yaml` files here sync them into the cluster; see
+> `infra/openbao/README.md`. Any copy-a-secret-file or `kubectl apply` steps for
+> Secrets below are superseded.
+
 This guide explains how to configure Cloudflare DNS verification for Let's Encrypt certificates using cert-manager.
 
 ## Prerequisites

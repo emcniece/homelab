@@ -4,5 +4,7 @@ kind: Kustomization
 
 resources:
   - https://raw.githubusercontent.com/sergelogvinov/proxmox-csi-plugin/v0.11.0/docs/deploy/proxmox-csi-plugin-release.yml
-  - proxmox-csi-config.yaml
+  # The config (with the Proxmox API token) lives in OpenBao at
+  # homelab/csi-proxmox/proxmox-csi-plugin.
+  - externalsecret-proxmox-csi-plugin.yaml
   - storage-class.yaml

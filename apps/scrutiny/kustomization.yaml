@@ -13,5 +13,7 @@ resources:
   - web-deployment.yaml
   - web-service.yaml
   - ingress.yaml
-  # Secret is created out-of-band — never commit it:
-  #   scrutiny-influxdb → see secret.yaml.example
+  # Secret values live in OpenBao (homelab/scrutiny/<name>); these sync them.
+  # secret.yaml.example documents the keys.
+  - externalsecret-scrutiny-influxdb.yaml
+  - externalsecret-scrutiny-notify.yaml

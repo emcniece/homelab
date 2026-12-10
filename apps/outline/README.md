@@ -1,5 +1,11 @@
 # Outline
 
+
+> **Secrets now live in OpenBao** (2026-12-10). Values are at `homelab/outline/<secret-name>` and
+> the `externalsecret-*.yaml` files here sync them into the cluster; see
+> `infra/openbao/README.md`. Any copy-a-secret-file or `kubectl apply` steps for
+> Secrets below are superseded.
+
 Team knowledge base / wiki, published at **https://docs.emc2.build**.
 
 - **App:** [Outline](https://www.getoutline.com/) (`outlinewiki/outline`)
