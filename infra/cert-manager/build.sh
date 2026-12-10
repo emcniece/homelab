@@ -10,7 +10,9 @@
 #     metrics port 9402 is a hostPort
 #   - since v1.16 the cainjector and webhook also serve metrics on 9402; with hostNetwork they
 #     collided with the controller (crash loop, 2026-12-10), so they were given
-#     --metrics-listen-address=0.0.0.0:9403 (cainjector) and :9404 (webhook)
+#     --metrics-listen-address=0.0.0.0:9405 (cainjector) and :9404 (webhook). Not 9403:
+#     the controller's healthz listens there (cainjector crash-looped next to it on v1.18).
+#     `set image` keeps these args; re-check them if the Deployments are ever recreated.
 #   - there are NO cert-manager Validating/MutatingWebhookConfigurations, and the webhook
 #     Service has no endpoints: the webhook is effectively disabled. Applying upstream's
 #     webhook configurations (failurePolicy: Fail) would make every cert-manager API write
