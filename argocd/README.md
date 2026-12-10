@@ -52,17 +52,19 @@ For each Application in the UI (or `argocd app diff <name>`):
 1. Read the diff. Expect some drift from hand fixes made with `kubectl`.
    Where the cluster is right, commit that to git. Where git is right, sync.
 2. Sync by hand.
-3. Once the app shows Synced and Healthy, turn on auto-sync. Add this to
-   the ApplicationSet template, or per app with
-   `argocd app set <name> --sync-policy automated --self-heal`:
-   ```yaml
-   syncPolicy:
-     automated: { prune: false, selfHeal: true }
-   ```
+3. Once the app shows Synced and Healthy, add its directory name to the
+   auto-sync list in `templatePatch` in `apps/applicationset.yaml`. Setting
+   auto-sync on the Application itself doesn't stick: the ApplicationSet
+   owns it and puts the template back.
    Leave `prune` off until you trust it. With prune on, deleting a PVC
    manifest deletes the PVC.
 
-Good first candidates are small, stateless apps: `searxng`, `homer`,
+Adoption log (2026-12-10): 41 apps synced and on auto-sync; see the list in
+`apps/applicationset.yaml`. Still manual: moneymaker and scrutiny (Kustomize,
+first sync pending), subarr (Deployment/Service/PVC not running), immich and
+apps-shared.
+
+The first candidates were small, stateless apps: `searxng`, `homer`,
 `heimdall`, `stegastamp`. Leave the WordPress sites and `immich` for last.
 
 An object that's in git but not in the cluster shows as Missing, and a sync

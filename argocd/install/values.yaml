@@ -57,8 +57,10 @@ server:
 
 controller:
   resources:
+    # 1Gi was OOM-killed while building the first cache of the whole cluster
+    # with ~30 syncs in flight; steady state is ~200Mi.
     requests: { cpu: 250m, memory: 512Mi }
-    limits: { memory: 1Gi }
+    limits: { memory: 2Gi }
 repoServer:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
