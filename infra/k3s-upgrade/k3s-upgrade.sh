@@ -392,9 +392,45 @@ for p in pods:
 '
 }
 
+# CNPG primary of cluster NS/CLUSTER is on NODE: promote a Ready replica on another node
+# (a switchover: a few seconds of write downtime) and wait until it is the primary.
+cnpg_move_primary() {
+  local ns=$1 cluster=$2 node=$3 target
+  target=$(kubectl -n "$ns" get pods -l "cnpg.io/cluster=$cluster" -o json | python3 -c '
+import json,sys
+node=sys.argv[1]
+for p in json.load(sys.stdin)["items"]:
+    l=p["metadata"].get("labels",{})
+    role=l.get("cnpg.io/instanceRole") or l.get("role")
+    ready=any(c["type"]=="Ready" and c["status"]=="True" for c in p["status"].get("conditions",[]))
+    if role=="replica" and ready and p["spec"].get("nodeName")!=node:
+        print(p["metadata"]["name"]); break' "$node")
+  [ -n "$target" ] || die "$ns/$cluster: primary is on $node and there is no Ready replica on another node to promote"
+  log "$ns/$cluster: switching the primary over to $target (on $(kubectl -n "$ns" get pod "$target" -o jsonpath='{.spec.nodeName}'))"
+  kubectl -n "$ns" patch cluster "$cluster" --type merge --subresource status \
+    -p "{\"status\":{\"targetPrimary\":\"$target\"}}" >/dev/null || die "$ns/$cluster: switchover patch failed"
+  wait_until 300 "$ns/$cluster primary to be $target" cnpg_primary_is "$ns" "$cluster" "$target"
+  wait_until 300 "$ns/$cluster healthy" cnpg_healthy "$ns" "$cluster"
+}
+cnpg_primary_is() {
+  local cur; cur=$(kubectl -n "$1" get cluster "$2" -o jsonpath='{.status.currentPrimary}')
+  [ "$cur" = "$3" ] || { echo "current primary: ${cur:-none}" >&2; return 1; }
+}
+cnpg_healthy() {
+  local ph; ph=$(kubectl -n "$1" get cluster "$2" -o jsonpath='{.status.phase} {.status.readyInstances}/{.status.instances}')
+  case "$ph" in "Cluster in healthy state "*) ;; *) echo "$ph" >&2; return 1 ;; esac
+  local r=${ph##* }; [ "${r%/*}" = "${r#*/}" ] || { echo "$ph" >&2; return 1; }
+}
+
 drain_node() {
-  local n=$1 blockers
+  local n=$1 blockers line ns cluster
   blockers=$(drain_blockers "$n") || die "$n: could not evaluate drain blockers"
+  # CNPG primaries (their PDB allows no evictions): switch over to a replica elsewhere first.
+  for line in $(echo "$blockers" | sed -nE 's/^pdb ([^/]+)\/[^ ]+ \([^)]*\) cnpg=(.+)$/\1:\2/p' | sort -u); do
+    ns=${line%%:*} cluster=${line#*:}
+    cnpg_move_primary "$ns" "$cluster" "$n"
+  done
+  [ -z "$line" ] || blockers=$(drain_blockers "$n") || die "$n: could not evaluate drain blockers"
   if echo "$blockers" | grep -q '^pdb '; then
     die "$n: drain would be blocked by PodDisruptionBudgets:
 $(echo "$blockers" | grep '^pdb ' | sed 's/^pdb /    /')
