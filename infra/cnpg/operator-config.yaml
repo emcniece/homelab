@@ -4,7 +4,16 @@
 # The operator itself is installed from upstream's static manifest:
 #   kubectl --context homelab apply --server-side --force-conflicts \
 #     -f https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.26/releases/cnpg-1.26.3.yaml
-# Upgrade one minor version at a time. Running 1.26.3 since 2026-12-10 (was 1.24.1).
+# Upgrade one minor version at a time. Running 1.28.4 since 2026-12-10 (was 1.24.1;
+# stepped 1.24.4 -> 1.25.4 -> 1.26.3 at k8s 1.30, 1.27.4 -> 1.28.4 at k8s 1.32).
+#
+# After every apply of upstream's manifest, raise the operator's CPU limit again (upstream
+# ships 100m, and the apply resets it):
+#   kubectl --context homelab -n cnpg-system set resources deploy/cnpg-controller-manager \
+#     --limits=cpu=1,memory=512Mi --requests=cpu=100m,memory=128Mi
+# With 100m, the in-place instance manager upgrade to 1.28.4 looped: the throttled operator
+# streamed the new binary too slowly and instances on other nodes hit read timeouts
+# ("while reading new instance manager binary: i/o timeout", connection reset).
 #
 # ENABLE_INSTANCE_MANAGER_INPLACE_UPDATES: an operator upgrade replaces the instance manager
 # inside the running Postgres pods instead of rolling them (no restart, no switchover).
