@@ -1,0 +1,49 @@
+# www.kamloopsdentalsociety.com -> https://kamloopsdentalsociety.com/<path>
+#
+# The DNS record (proxied CNAME to the apex) lives in the adjacent Cloudflare
+# account, but unlike the other WordPress zones there's no Cloudflare redirect
+# rule for www, and the main Ingress only lists the apex, so Traefik answered
+# 404 for every www URL. This redirects at Traefik instead of the pod, so a
+# www request never costs a PHP render. Same pattern as utensil-maker's
+# utensil.lab.emc2.build redirect.
+#
+# Its own Ingress and certificate (www-kamloopsdentalsociety-tls) so the
+# apex Ingresses and their ingress-shim-owned certificate stay untouched.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-www
+  namespace: kdds
+spec:
+  redirectRegex:
+    permanent: true
+    regex: "^https?://[^/]+/?(.*)"
+    replacement: "https://kamloopsdentalsociety.com/${1}"
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.middlewares: kdds-redirect-www@kubernetescrd
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+  name: kamloopsdentalsociety-www
+  namespace: kdds
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - www.kamloopsdentalsociety.com
+      secretName: www-kamloopsdentalsociety-tls
+  rules:
+    - host: www.kamloopsdentalsociety.com
+      http:
+        paths:
+          - backend:
+              service:
+                name: wordpress-service
+                port:
+                  number: 80
+            path: /
+            pathType: Prefix

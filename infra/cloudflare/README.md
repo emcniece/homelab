@@ -6,6 +6,14 @@ Terraform for Cloudflare resources in the `emc2.build` account. Manages:
   Postgres, the DNS record, and the Access application + policy.
 - The **WordPress page cache** (`wordpress-cache.tf`): a cache rule on each
   zone in `wordpress_cache_zones` that caches anonymous HTML at the edge.
+- The **WordPress scanner block** (`wordpress-waf.tf`, module
+  `modules/wordpress-waf`): a WAF custom rule on each zone in
+  `wordpress_waf_sites` that blocks probes for dotfiles, dumps, backups and
+  logs at the edge. Scanner bursts were knocking single-pod WordPress sites
+  offline (see the module's comments).
+- **Zone settings** (`zone-settings.tf`): Always Use HTTPS on each zone in
+  `wordpress_waf_sites`, adopted with `import` blocks since a setting
+  always exists.
 - The **LAN service records** (`lab-dns.tf`): one A record per
   `*.lab.emc2.build` host, pointing at the homelab Traefik LoadBalancer.
 
@@ -76,6 +84,11 @@ Create the token under My Profile → API Tokens → Create Custom Token, with:
 - Zone → Zone: Read (same zone, for the zone-ID lookup)
 - Zone → Cache Rules: Edit and Zone → Zone: Read (Zone Resources: each zone
   in `wordpress_cache_zones`: emc2.build, createsleeprepeat.ca, echoandflow.ca)
+- Zone → Zone WAF: Edit and Zone → Zone: Read (Zone Resources: each zone in
+  `wordpress_waf_sites`: emc2.build, createsleeprepeat.ca, echoandflow.ca,
+  kamloopsdentalsociety.com). kamloopsdentalsociety.com is in a different
+  Cloudflare account, so pick it under that account's zones.
+- Zone → Zone Settings: Edit (same zones as Zone WAF), for `zone-settings.tf`.
 - Zone → Cache Purge: Purge (emc2.build). Not used by Terraform; lets
   `POST /zones/<id>/purge_cache` clear stale edge copies, e.g. after a
   routing change on music.emc2.build.
@@ -158,3 +171,22 @@ apply. `lab`, `jellyfin`, `plex` and `pve1`-`pve3` are still hand-managed.
 Pods resolve `lab.emc2.build` through Cloudflare (see `infra/coredns/`)
 because the UDM answers every `*.lab.emc2.build` name itself. So a host
 missing from `lab_hosts` works on the LAN but not from inside the cluster.
+
+## WAF custom rules: one entry point per zone
+
+`modules/wordpress-waf` creates each zone's `http_request_firewall_custom`
+entry-point ruleset, and Cloudflare allows only one per zone. If a zone
+already has custom rules made in the dashboard (Security → WAF → Custom
+rules), `apply` fails for that zone. Import the existing ruleset, then add
+any dashboard rules you want to keep to the module before applying, or
+they're replaced:
+
+```sh
+# find its id
+curl -s -H "Authorization: Bearer $TOKEN" \
+  https://api.cloudflare.com/client/v4/zones/<zone_id>/rulesets/phases/http_request_firewall_custom/entrypoint | jq .result.id
+terraform import 'module.wordpress_waf["<zone>"].cloudflare_ruleset.this' zones/<zone_id>/<ruleset_id>
+```
+
+To try a change without blocking anyone, set the module's `action` to
+`managed_challenge` (`log` needs a paid plan).

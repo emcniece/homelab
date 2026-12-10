@@ -39,6 +39,19 @@ variable "wordpress_cache_zones" {
   ]
 }
 
+variable "wordpress_waf_sites" {
+  description = "WordPress hostnames per zone, for the scanner-blocking WAF rule in wordpress-waf.tf. Only these hosts are matched, so the zone's other apps are untouched."
+  type        = map(list(string))
+  # kamloopsdentalsociety.com is in a different Cloudflare account from the
+  # others; the token needs it added as a zone resource (see README).
+  default = {
+    "emc2.build"                = ["emc2.build", "www.emc2.build", "indigo.emc2.build"]
+    "createsleeprepeat.ca"      = ["createsleeprepeat.ca", "www.createsleeprepeat.ca"]
+    "echoandflow.ca"            = ["echoandflow.ca", "www.echoandflow.ca"]
+    "kamloopsdentalsociety.com" = ["kamloopsdentalsociety.com", "www.kamloopsdentalsociety.com"]
+  }
+}
+
 variable "glyphdex_db_session_duration" {
   description = "How long an Access login lasts before the dev must re-authenticate."
   type        = string
