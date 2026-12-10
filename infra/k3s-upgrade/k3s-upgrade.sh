@@ -53,6 +53,9 @@
 #   VIP / VIP_LEASE  [192.168.10.30 / plndr-cp-lock]  kube-vip address and lease. Each server is
 #                                labelled kube-vip.homelab/exclude=true while k3s restarts there
 #                                (needs infra/kube-vip/daemonset.yaml's affinity)
+#   ETCD_SNAPSHOT_HOURS [0 12]  hours when k3s takes its scheduled etcd snapshot (default cron
+#                                '0 */12 * * *', node local time)
+#   SNAPSHOT_GUARD_MIN  [10]    don't restart a server within this many minutes of one
 #   KUBEVIP_MIN      [0.8.0]     minimum kube-vip before any hop
 #   CERTMANAGER_SPAN [15]       cert-manager 1.X is assumed to support k8s up to 1.(X+SPAN)
 #   CNPG_SPAN        [7]         CloudNativePG 1.X is assumed to support k8s up to 1.(X+SPAN)
@@ -93,6 +96,8 @@ POD_SETTLE="${POD_SETTLE:-90}"
 POD_STABLE="${POD_STABLE:-60}"
 VIP="${VIP:-192.168.10.30}"
 VIP_LEASE="${VIP_LEASE:-plndr-cp-lock}"
+ETCD_SNAPSHOT_HOURS="${ETCD_SNAPSHOT_HOURS:-0 12}"
+SNAPSHOT_GUARD_MIN="${SNAPSHOT_GUARD_MIN:-10}"
 HOP_SETTLE="${HOP_SETTLE:-300}"
 KUBEVIP_MIN="${KUBEVIP_MIN:-0.8.0}"
 CERTMANAGER_SPAN="${CERTMANAGER_SPAN:-15}"
@@ -298,6 +303,31 @@ vip_move_off() {
   wait_until 90 "VIP lease to leave $n" vip_moved_off "$n"
   wait_until 60 "VIP $VIP answering" vip_answers
   log "$n out of the kube-vip election; VIP on $(vip_holder)"
+}
+
+# Minutes from now to the nearest scheduled k3s etcd snapshot (past or future), by this
+# machine's clock, which is assumed to match the nodes' time zone.
+minutes_to_snapshot() {
+  local now h d best=1440
+  now=$(( 10#$(date +%H) * 60 + 10#$(date +%M) ))
+  for h in $ETCD_SNAPSHOT_HOURS; do
+    d=$(( now - h * 60 )); [ $d -lt 0 ] && d=$(( -d ))
+    [ $d -gt 720 ] && d=$(( 1440 - d ))
+    [ $d -lt $best ] && best=$d
+  done
+  echo "$best"
+}
+
+# Hop 3: restarting k3s-01 at 00:00, while k3s's scheduled etcd snapshot ran on every server
+# (and the midnight CronJobs started), stalled etcd long enough for kube-controller-manager
+# to lose its lease; k3s exits on that, two servers went down and etcd lost quorum for ~70 s.
+# So a server is never restarted within SNAPSHOT_GUARD_MIN minutes of a scheduled snapshot.
+wait_for_snapshot_window() {
+  local m
+  while m=$(minutes_to_snapshot); [ "$m" -lt "$SNAPSHOT_GUARD_MIN" ]; do
+    log "$1: within ${m} min of k3s's scheduled etcd snapshot ($ETCD_SNAPSHOT_HOURS h); waiting"
+    sleep 60
+  done
 }
 
 # Put NODE back in the kube-vip election (no-op if it was never taken out).
@@ -631,7 +661,7 @@ upgrade_node() {
       drain_node "$n"
       state_set "$key" drain done
     fi
-    if is_server "$n"; then CUR_PHASE=vip; vip_move_off "$n"; fi
+    if is_server "$n"; then CUR_PHASE=window; wait_for_snapshot_window "$n"; CUR_PHASE=vip; vip_move_off "$n"; fi
     CUR_PHASE=swap; state_set "$key" swap running
     old=$(binary_ver "$n")
     rsh "$n" "set -e; [ -x $LIBDIR/k3s-$v ]; if [ -n '$old' ] && [ ! -e $LIBDIR/k3s-$old ]; then cp -p /usr/local/bin/k3s $LIBDIR/k3s-$old; fi; \
