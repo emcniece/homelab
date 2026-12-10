@@ -1,0 +1,104 @@
+# Helm values for the openbao/openbao chart, installed by hand (see README.md).
+# Three-node Raft cluster on the worker nodes, TLS everywhere, static-key
+# auto-unseal.
+global:
+  tlsDisable: false
+
+injector:
+  enabled: false # secrets reach apps through External Secrets, not the agent injector
+
+server:
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { memory: 512Mi }
+
+  # One pod per node, never on the control-plane nodes (k3s-01..03). The
+  # local-path volumes then live on three of the four workers (k3s-04..07).
+  affinity: |
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: openbao
+              component: server
+          topologyKey: kubernetes.io/hostname
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: node-role.kubernetes.io/control-plane
+                operator: DoesNotExist
+
+  extraEnvironmentVars:
+    BAO_CACERT: /openbao/tls/ca.crt
+
+  volumes:
+    - name: tls
+      secret: { secretName: openbao-tls }
+    # 32-byte static seal key, created by hand (README.md step 2) and kept
+    # off-cluster too. Without it the data can never be decrypted again.
+    - name: seal
+      secret: { secretName: openbao-seal, defaultMode: 0400 }
+  volumeMounts:
+    - { name: tls, mountPath: /openbao/tls, readOnly: true }
+    - { name: seal, mountPath: /openbao/seal, readOnly: true }
+
+  # local-path, not Ceph: OpenBao will hold Ceph's own CSI key, and Raft
+  # already keeps three copies.
+  dataStorage:
+    enabled: true
+    size: 2Gi
+    storageClass: local-path
+  auditStorage:
+    enabled: true
+    size: 2Gi
+    storageClass: local-path
+
+  ha:
+    enabled: true
+    replicas: 3
+    raft:
+      enabled: true
+      setNodeId: true
+      config: |
+        ui = true
+
+        listener "tcp" {
+          address         = "[::]:8200"
+          cluster_address = "[::]:8201"
+          tls_cert_file   = "/openbao/tls/tls.crt"
+          tls_key_file    = "/openbao/tls/tls.key"
+        }
+
+        seal "static" {
+          current_key_id = "homelab-20261210"
+          current_key    = "file:///openbao/seal/key"
+        }
+
+        storage "raft" {
+          path = "/openbao/data"
+          retry_join {
+            leader_api_addr     = "https://openbao-0.openbao-internal:8200"
+            leader_ca_cert_file = "/openbao/tls/ca.crt"
+          }
+          retry_join {
+            leader_api_addr     = "https://openbao-1.openbao-internal:8200"
+            leader_ca_cert_file = "/openbao/tls/ca.crt"
+          }
+          retry_join {
+            leader_api_addr     = "https://openbao-2.openbao-internal:8200"
+            leader_ca_cert_file = "/openbao/tls/ca.crt"
+          }
+        }
+
+        # Audit devices can only be set here, not through the API.
+        audit "file" "file" {
+          options {
+            file_path = "/openbao/audit/audit.log"
+          }
+        }
+
+        service_registration "kubernetes" {}
+
+ui:
+  enabled: true # ClusterIP only; reach it with kubectl port-forward (README.md)

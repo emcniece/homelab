@@ -1,0 +1,81 @@
+# One Argo Application per directory under apps/.
+#
+# Safety settings, on purpose:
+# - No automated sync. Every app starts manual: review the diff in the UI,
+#   sync by hand, then enable auto-sync per app (see ../README.md).
+# - preserveResourcesOnDeletion: deleting this ApplicationSet (or an
+#   Application it generated) leaves the workloads running.
+# - directory.exclude keeps the following out of Argo:
+#     *example*       placeholder Secrets (01-secret.example.yaml etc.) that
+#                     would overwrite the real, gitignored Secrets
+#     *-job.yaml,     one-off migration/import/dump Jobs; re-running
+#     *-transfer.yaml database-import-job.yaml would restore an old dump
+#                     over a live database
+#     values.yaml     Helm values, not a manifest
+#   Kustomize dirs (moneymaker, scrutiny) ignore exclude and use their own
+#   resources: list.
+# - Replica counts are ignored, so `kubectl scale` (emby, plex at 0) sticks.
+#
+# Gitignored Secrets (secret.yaml, 01-secret.yaml, ...) aren't in git, so
+# Argo never sees them; it also never prunes them, because it only deletes
+# objects carrying its own tracking annotation.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: homelab-apps
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+    - git:
+        repoURL: https://github.com/emcniece/homelab.git
+        revision: main
+        directories:
+          - path: apps/*
+          - path: apps/.claude
+            exclude: true
+          # Separate Application (immich.yaml): Helm chart + manifests.
+          - path: apps/immich
+            exclude: true
+          # Only one-off transfer Jobs and docs.
+          - path: apps/migration
+            exclude: true
+          # Not deployed. example/ is what the old GitHub Actions workflow
+          # applied; whoami and whoami-media define the same objects.
+          - path: apps/example
+            exclude: true
+          - path: apps/whoami
+            exclude: true
+          - path: apps/whoami-media
+            exclude: true
+  template:
+    metadata:
+      name: "{{ .path.basename | replace \".\" \"-\" }}"
+      labels:
+        homelab/group: apps
+    spec:
+      project: homelab-apps
+      source:
+        repoURL: https://github.com/emcniece/homelab.git
+        targetRevision: main
+        path: "{{ .path.path }}"
+        directory:
+          recurse: true
+          exclude: "{*example*,*-job.yaml,*-transfer.yaml,values.yaml}"
+      destination:
+        server: https://kubernetes.default.svc
+        # Only used by objects that don't set metadata.namespace.
+        namespace: default
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          jsonPointers: [/spec/replicas]
+        - group: apps
+          kind: StatefulSet
+          jsonPointers: [/spec/replicas]
+      syncPolicy:
+        syncOptions:
+          - RespectIgnoreDifferences=true

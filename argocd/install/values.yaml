@@ -1,0 +1,59 @@
+# Helm values for the argo/argo-cd chart. Argo CD itself is installed with
+# Helm, outside Argo (see ../README.md), so a broken sync can't take down the
+# tool you'd use to fix it.
+#
+#   helm repo add argo https://argoproj.github.io/argo-helm
+#   helm upgrade --install argocd argo/argo-cd \
+#     --kube-context homelab -n argocd --create-namespace \
+#     --version <pin; see README "Kubernetes version"> \
+#     -f argocd/install/values.yaml
+
+global:
+  domain: argocd.lab.emc2.build
+  # Keep Argo off the control-plane nodes (k3s-01..03), which already run at
+  # 56-72% memory.
+  affinity:
+    nodeAffinity:
+      type: hard
+      matchExpressions:
+        - key: node-role.kubernetes.io/control-plane
+          operator: DoesNotExist
+
+configs:
+  params:
+    # Traefik terminates TLS; argocd-server speaks plain HTTP behind it.
+    server.insecure: true
+  cm:
+    # The repo is public, so no repository credentials are needed.
+    # No SSO for now: log in as admin (initial password is in the
+    # argocd-initial-admin-secret Secret). Pocket ID (id.emc2.build) can be
+    # wired in later through oidc.config.
+    admin.enabled: true
+    exec.enabled: false
+    timeout.reconciliation: 180s
+
+dex:
+  enabled: false
+
+notifications:
+  enabled: false
+
+server:
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    annotations:
+      traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+      traefik.ingress.kubernetes.io/router.tls: "true"
+      traefik.ingress.kubernetes.io/router.middlewares: default-http-to-https-redirect@kubernetescrd
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+    tls: true
+
+controller:
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 1Gi }
+repoServer:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
