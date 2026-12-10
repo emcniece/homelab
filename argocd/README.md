@@ -59,10 +59,9 @@ For each Application in the UI (or `argocd app diff <name>`):
    Leave `prune` off until you trust it. With prune on, deleting a PVC
    manifest deletes the PVC.
 
-Adoption log (2026-12-10): 41 apps synced and on auto-sync; see the list in
-`apps/applicationset.yaml`. Still manual: moneymaker and scrutiny (Kustomize,
-first sync pending), subarr (Deployment/Service/PVC not running), immich and
-apps-shared.
+Adoption log (2026-12-10): 43 apps synced and on auto-sync; see the list in
+`apps/applicationset.yaml`. Still manual: subarr (Deployment/Service/PVC not
+running), immich and apps-shared.
 
 The first candidates were small, stateless apps: `searxng`, `homer`,
 `heimdall`, `stegastamp`. Leave the WordPress sites and `immich` for last.
