@@ -14,3 +14,6 @@ apps/claude-code-router/01-secret.yaml
 infra/k3s-upgrade/snapshots/
 infra/k3s-upgrade/*.lock/
 infra/cert-manager/cert-manager-core.yaml
+infra/k3s-upgrade/run-*.out
+infra/k3s-upgrade/k3s-upgrade.state
+infra/k3s-upgrade/k3s-upgrade.log
