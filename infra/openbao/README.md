@@ -19,8 +19,14 @@ OpenBao (openbao ns, 3 pods, Raft)  <-- ESO (ClusterSecretStore "openbao") --> S
 - **TLS:** a private CA from cert-manager (`tls.yaml`). The certificate renews
   60 days before its yearly expiry; pods load it at start, so restart them one
   at a time if none has restarted in that window.
-- **No UI ingress.** Use `kubectl -n openbao port-forward svc/openbao 8200`
-  and https://localhost:8200 (the CA is in the `openbao-tls` Secret, `ca.crt`).
+- **UI and API:** https://openbao.lab.emc2.build (`ingress.yaml`), LAN only:
+  anything outside 192.168.0.0/16 gets 403, including the internet and pods.
+  From a pod, use `https://openbao.openbao.svc:8200` instead. Off the LAN:
+  `kubectl -n openbao port-forward svc/openbao 8200` and https://localhost:8200.
+- **Logins:** username and password (`userpass`). `emcniece` has the `admin`
+  policy (everything), 8 h tokens. Add a person:
+  `bao write auth/userpass/users/<name> password=... token_policies=admin`.
+  Change your password: `bao write auth/userpass/users/<name>/password password=...`.
 
 ## Day to day
 
@@ -71,6 +77,9 @@ helm upgrade --install external-secrets external-secrets/external-secrets --vers
   -n external-secrets --create-namespace -f infra/external-secrets/values.yaml
 kubectl apply -f infra/external-secrets/cluster-secret-store.yaml
 kubectl get clustersecretstore openbao   # READY True
+
+# 7. UI ingress (add openbao to infra/cloudflare/lab-dns.tf and apply it)
+kubectl apply -f infra/openbao/ingress.yaml
 ```
 
 Config changes (`values.yaml`) need `helm upgrade`, then deleting the pods

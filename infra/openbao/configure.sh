@@ -25,4 +25,11 @@ bao write auth/kubernetes/role/external-secrets \
   policies=external-secrets-read \
   ttl=1h
 
+# People log in with a username and password (auth/userpass). "admin" can
+# do everything; the users themselves are created by hand (README.md).
+bao auth list | grep -q '^userpass/' || bao auth enable userpass
+bao policy write admin - <<'HCL'
+path "*" { capabilities = ["create", "read", "update", "patch", "delete", "list", "sudo"] }
+HCL
+
 echo "configured"

@@ -35,6 +35,7 @@ locals {
     "immich",
     "lidarr",
     "navidrome",
+    "openbao",
     "plexpy",
     "prometheus",
     "prowlarr",

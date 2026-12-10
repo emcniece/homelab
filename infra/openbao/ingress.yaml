@@ -1,0 +1,55 @@
+# https://openbao.lab.emc2.build: the OpenBao UI and API, LAN only.
+#
+# Traefik terminates the public Let's Encrypt certificate, then talks TLS to
+# OpenBao, checking OpenBao's certificate against the private CA (ca.crt in
+# openbao-tls). Requests from outside 192.168.0.0/16 get 403: Traefik sees
+# real client IPs (externalTrafficPolicy: Local), and the WordPress sites
+# share this Traefik with the internet.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: lan-only
+  namespace: openbao
+spec:
+  ipAllowList:
+    sourceRange: ["192.168.0.0/16"]
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: openbao
+  namespace: openbao
+spec:
+  serverName: openbao.openbao.svc
+  rootCAs:
+    - secret: openbao-tls
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: openbao-lab
+  namespace: openbao
+spec:
+  secretName: openbao-lab-letsencrypt-tls
+  dnsNames: [openbao.lab.emc2.build]
+  issuerRef: { name: letsencrypt-prod, kind: ClusterIssuer }
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: openbao
+  namespace: openbao
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`openbao.lab.emc2.build`)
+      kind: Rule
+      middlewares:
+        - name: lan-only
+      services:
+        - name: openbao-active
+          port: 8200
+          scheme: https
+          serversTransport: openbao
+  tls:
+    secretName: openbao-lab-letsencrypt-tls
