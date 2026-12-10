@@ -236,11 +236,14 @@ wait_until() {
 
 # Every pod on NODE that hasn't finished is Ready. Failed and Succeeded pods (old Job runs,
 # pods rejected at admission) are ignored: they never become Ready and aren't ours to fix here.
+# Job pods are skipped: a CronJob that fires every minute always has a pod starting
+# (wordpress-cron pulling curl:latest held hop 6 on k3s-06 for 15 min).
 pods_on_node_ready() {
   kubectl get pods -A --field-selector "spec.nodeName=$1" -o json | python3 -c '
 import json,sys
 bad=[p["metadata"]["namespace"]+"/"+p["metadata"]["name"] for p in json.load(sys.stdin)["items"]
      if p["status"].get("phase") not in ("Succeeded","Failed")
+     and not any(o.get("kind")=="Job" for o in p["metadata"].get("ownerReferences",[]))
      and not any(c["type"]=="Ready" and c["status"]=="True" for c in p["status"].get("conditions",[]))]
 if bad: sys.stderr.write("not Ready: "+" ".join(bad[:10])+"\n")
 sys.exit(1 if bad else 0)'
@@ -252,6 +255,7 @@ pod_restarts() {
 import json,sys
 for p in json.load(sys.stdin)["items"]:
     if p["status"].get("phase") in ("Succeeded","Failed"): continue
+    if any(o.get("kind")=="Job" for o in p["metadata"].get("ownerReferences",[])): continue
     n=sum(c.get("restartCount",0) for c in p["status"].get("containerStatuses",[]) or [])
     print(p["metadata"]["namespace"]+"/"+p["metadata"]["name"], n)' | LC_ALL=C sort
 }
