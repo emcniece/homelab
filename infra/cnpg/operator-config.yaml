@@ -1,0 +1,29 @@
+# CloudNativePG operator configuration (the operator reads this ConfigMap at startup;
+# restart deploy/cnpg-controller-manager after changing it).
+#
+# The operator itself is installed from upstream's static manifest:
+#   kubectl --context homelab apply --server-side --force-conflicts \
+#     -f https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.30/releases/cnpg-1.30.2.yaml
+# Upgrade one minor version at a time. Running 1.30.2 since 2026-12-10 (was 1.24.1;
+# stepped 1.24.4 -> 1.25.4 -> 1.26.3 at k8s 1.30, 1.27.4 -> 1.28.4 at k8s 1.32,
+# 1.29.3 -> 1.30.2 at k8s 1.34; 1.30 needs k8s 1.34-1.36).
+#
+# After every apply of upstream's manifest, raise the operator's CPU limit again (upstream
+# ships 100m, and the apply resets it):
+#   kubectl --context homelab -n cnpg-system set resources deploy/cnpg-controller-manager \
+#     --limits=cpu=1,memory=512Mi --requests=cpu=100m,memory=128Mi
+# With 100m, the in-place instance manager upgrade to 1.28.4 looped: the throttled operator
+# streamed the new binary too slowly and instances on other nodes hit read timeouts
+# ("while reading new instance manager binary: i/o timeout", connection reset).
+#
+# ENABLE_INSTANCE_MANAGER_INPLACE_UPDATES: an operator upgrade replaces the instance manager
+# inside the running Postgres pods instead of rolling them (no restart, no switchover).
+# 1.24.4 and 1.25.4 went fully in place; 1.26.3 changed the pod spec, so it still rolled
+# every cluster once (replicas, then each primary restarted in place).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cnpg-controller-manager-config
+  namespace: cnpg-system
+data:
+  ENABLE_INSTANCE_MANAGER_INPLACE_UPDATES: "true"

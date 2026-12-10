@@ -1,0 +1,104 @@
+# kube-vip: holds the Kubernetes API VIP 192.168.10.30 on whichever control-plane
+# node owns the kube-system/plndr-cp-lock lease (ARP mode). Every agent, kubeconfig
+# and CI job reaches the API through it.
+#
+# Services mode is off (svc_enable=false): MetalLB hands out LoadBalancer IPs.
+#
+# History: originally deployed by k3s from /var/lib/rancher/k3s/server/manifests/vip.yaml
+# (Addon kube-system/vip; RBAC from vip-rbac.yaml). Those files are gone from all three
+# servers but the Addon objects remain and still "own" these objects through the
+# objectset.rio.cattle.io/* annotations. k3s never acts on an Addon whose file is
+# missing, so that's harmless. Don't delete the Addons: that's the path that removes
+# what they own. Changes are now applied from here:
+#
+#   kubectl --context homelab apply -f infra/kube-vip/
+#
+# Restarts are normal: kube-vip exits on purpose when it loses the lease, e.g. when the
+# apiserver is briefly slow, and the next leader takes the VIP.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: kube-vip-ds
+  namespace: kube-system
+spec:
+  selector:
+    matchLabels:
+      name: kube-vip-ds
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        name: kube-vip-ds
+    spec:
+      serviceAccountName: kube-vip
+      hostNetwork: true
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            # kube-vip.homelab/exclude=true takes a server out of the running: the
+            # DaemonSet controller removes its pod and the lease moves elsewhere.
+            # k3s-upgrade.sh sets it while that server's k3s restarts.
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/master
+                    operator: Exists
+                  - key: kube-vip.homelab/exclude
+                    operator: NotIn
+                    values: ["true"]
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: Exists
+                  - key: kube-vip.homelab/exclude
+                    operator: NotIn
+                    values: ["true"]
+      tolerations:
+        - effect: NoSchedule
+          operator: Exists
+        - effect: NoExecute
+          operator: Exists
+      containers:
+        - name: kube-vip
+          image: ghcr.io/kube-vip/kube-vip:v1.3.2
+          imagePullPolicy: IfNotPresent
+          args: ["manager"]
+          env:
+            - name: address
+              value: "192.168.10.30"
+            - name: port
+              value: "6443"
+            - name: vip_interface
+              value: eth0
+            - name: vip_cidr
+              value: "32"
+            - name: vip_arp
+              value: "true"
+            - name: cp_enable
+              value: "true"
+            - name: cp_namespace
+              value: kube-system
+            - name: svc_enable
+              value: "false"
+            - name: vip_ddns
+              value: "false"
+            - name: vip_leaderelection
+              value: "true"
+            # Longer than kube-vip's defaults (15/10/2): restarting k3s on any server
+            # stalls API writes for >10 s, and with a 10 s renew deadline the holder
+            # dropped the VIP and the lease flipped, sometimes onto the server whose
+            # apiserver was still starting (k3s upgrade hop 2, ~30 s outage). A
+            # planned handoff (k3s-upgrade.sh labels the server kube-vip.homelab/exclude)
+            # still moves the VIP within a few seconds: kube-vip releases the lease on
+            # shutdown.
+            - name: vip_leaseduration
+              value: "30"
+            - name: vip_renewdeadline
+              value: "20"
+            - name: vip_retryperiod
+              value: "4"
+          securityContext:
+            capabilities:
+              add: ["NET_ADMIN", "NET_RAW", "SYS_TIME"]
