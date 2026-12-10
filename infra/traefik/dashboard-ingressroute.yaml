@@ -9,6 +9,8 @@ spec:
   routes:
     - match: Host(`traefik.lab.emc2.build`) && (PathPrefix(`/dashboard`) || PathPrefix(`/api`))
       kind: Rule
+      middlewares:
+        - name: lan-only # infra/traefik/lan-only.yaml
       services:
         - name: api@internal
           kind: TraefikService
