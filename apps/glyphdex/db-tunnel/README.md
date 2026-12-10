@@ -1,5 +1,11 @@
 # Glyphdex DB tunnel — remote read-only Postgres access
 
+
+> **Secrets now live in OpenBao** (2026-12-10). Values are at `homelab/glyphdex/<secret-name>` and
+> the `externalsecret-*.yaml` files here sync them into the cluster; see
+> `infra/openbao/README.md`. Any copy-a-secret-file or `kubectl apply` steps for
+> Secrets below are superseded.
+
 Gives trusted devs read-only access to the glyphdex Postgres without opening
 any port. Path:
 

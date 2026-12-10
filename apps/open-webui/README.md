@@ -1,5 +1,11 @@
 # Open WebUI
 
+
+> **Secrets now live in OpenBao** (2026-12-10). Values are at `homelab/open-webui/<secret-name>` and
+> the `externalsecret-*.yaml` files here sync them into the cluster; see
+> `infra/openbao/README.md`. Any copy-a-secret-file or `kubectl apply` steps for
+> Secrets below are superseded.
+
 Browser chat UI for the GPU Ollama in `apps/ollama/`, at
 **https://chat.lab.emc2.build** (LAN only, 192.168.0.0/16).
 

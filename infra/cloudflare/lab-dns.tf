@@ -19,6 +19,7 @@ locals {
   lab_traefik_ip = "192.168.10.91" # traefik-system/traefik LoadBalancer
 
   lab_hosts = toset([
+    "argocd",
     "aurral",
     "calibre-downloader",
     "calibre-web",
@@ -34,6 +35,7 @@ locals {
     "immich",
     "lidarr",
     "navidrome",
+    "openbao",
     "plexpy",
     "prometheus",
     "prowlarr",

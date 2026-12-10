@@ -1,0 +1,38 @@
+# Immich: the Postgres manifests in apps/immich plus the upstream Helm chart,
+# replacing install.sh / update.sh. Argo renders the chart with `helm
+# template`, so the existing Helm release (immich-0.10.3, revision 6) stops
+# being the source of truth; don't run `helm upgrade` or `helm uninstall` on
+# it after this is synced.
+#
+# 08-immich-servers-transport.yaml is gitignored, so it stays applied by hand.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: immich
+  namespace: argocd
+spec:
+  project: homelab-apps
+  sources:
+    - repoURL: ghcr.io/immich-app/immich-charts
+      chart: immich
+      targetRevision: 0.10.3
+      helm:
+        releaseName: immich
+        valueFiles:
+          - $repo/apps/immich/values.yaml
+    - repoURL: https://github.com/emcniece/homelab.git
+      targetRevision: main
+      ref: repo
+      path: apps/immich
+      directory:
+        exclude: "values.yaml"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: immich
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers: [/spec/replicas]
+  syncPolicy:
+    syncOptions:
+      - RespectIgnoreDifferences=true

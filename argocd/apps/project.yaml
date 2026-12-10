@@ -1,0 +1,24 @@
+# Everything in apps/ deploys through this project. It may only pull from this
+# repo (plus the Immich chart) and only touch this cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: homelab-apps
+  namespace: argocd
+spec:
+  description: Workloads under apps/
+  sourceRepos:
+    - https://github.com/emcniece/homelab.git
+    - ghcr.io/immich-app/immich-charts
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "*"
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: ""
+      kind: PersistentVolume
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRoleBinding

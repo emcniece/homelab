@@ -1,0 +1,19 @@
+# Files at the top of apps/ (shared-pvcs.yaml), which the per-directory
+# ApplicationSet doesn't cover.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: apps-shared
+  namespace: argocd
+spec:
+  project: homelab-apps
+  source:
+    repoURL: https://github.com/emcniece/homelab.git
+    targetRevision: main
+    path: apps
+    directory:
+      recurse: false
+      include: shared-pvcs.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: media
