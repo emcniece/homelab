@@ -48,6 +48,10 @@
 #   DRAIN_TIMEOUT    [600s]      kubectl drain timeout
 #   SETTLE_SECONDS   [30]        wait after each node before the next
 #   HOP_SETTLE       [300]       wait between hops when doing more than one
+#   POD_SETTLE       [90]        wait after a node restart before checking its pods
+#   POD_STABLE       [60]        then its pods must stay Ready, with no restarts, this long
+#   VIP / VIP_LEASE  [192.168.10.30 / plndr-cp-lock]  kube-vip address and lease; a server
+#                                holding the VIP hands it off before k3s restarts there
 #   KUBEVIP_MIN      [0.8.0]     minimum kube-vip before any hop
 #   CERTMANAGER_SPAN [15]       cert-manager 1.X is assumed to support k8s up to 1.(X+SPAN)
 #   CNPG_SPAN        [7]         CloudNativePG 1.X is assumed to support k8s up to 1.(X+SPAN)
@@ -61,7 +65,8 @@
 #
 # Per hop, in order (each step checks the real system before acting):
 #   resolve → gates → vm-snapshot → etcd-snapshot → stage → <each server> → <each agent> → verify → cleanup
-#   Per node: [drain] → swap binary + restart → wait Ready on the new version → [uncordon] → pods Ready
+#   Per node: [drain] → [move VIP off] → swap binary + restart → wait Ready on the new version → [uncordon]
+#             → pods Ready, then stable (no restarts) for POD_STABLE seconds
 #   (pods that already Failed or Succeeded are ignored)
 #
 # Rollback:
@@ -83,6 +88,10 @@ BACKUP_STORAGE="${BACKUP_STORAGE-pbs}"
 BACKUP_TIMEOUT="${BACKUP_TIMEOUT:-10800}"
 DRAIN_TIMEOUT="${DRAIN_TIMEOUT:-600s}"
 SETTLE_SECONDS="${SETTLE_SECONDS:-30}"
+POD_SETTLE="${POD_SETTLE:-90}"
+POD_STABLE="${POD_STABLE:-60}"
+VIP="${VIP:-192.168.10.30}"
+VIP_LEASE="${VIP_LEASE:-plndr-cp-lock}"
 HOP_SETTLE="${HOP_SETTLE:-300}"
 KUBEVIP_MIN="${KUBEVIP_MIN:-0.8.0}"
 CERTMANAGER_SPAN="${CERTMANAGER_SPAN:-15}"
@@ -229,6 +238,50 @@ bad=[p["metadata"]["namespace"]+"/"+p["metadata"]["name"] for p in json.load(sys
      and not any(c["type"]=="Ready" and c["status"]=="True" for c in p["status"].get("conditions",[]))]
 if bad: sys.stderr.write("not Ready: "+" ".join(bad[:10])+"\n")
 sys.exit(1 if bad else 0)'
+}
+
+# "namespace/pod restarts" for every unfinished pod on NODE (sum over containers).
+pod_restarts() {
+  kubectl get pods -A --field-selector "spec.nodeName=$1" -o json | python3 -c '
+import json,sys
+for p in json.load(sys.stdin)["items"]:
+    if p["status"].get("phase") in ("Succeeded","Failed"): continue
+    n=sum(c.get("restartCount",0) for c in p["status"].get("containerStatuses",[]) or [])
+    print(p["metadata"]["namespace"]+"/"+p["metadata"]["name"], n)' | LC_ALL=C sort
+}
+
+# Pods on NODE stay Ready for POD_STABLE seconds with no container restarting. A pod can look
+# Ready right after a k3s restart (its containers kept running) and fail a minute later, e.g.
+# when the kubelet re-applies fsGroup to a volume (stoat's RabbitMQ cookie, hop 1).
+pods_on_node_stable() {
+  local before after changed
+  pods_on_node_ready "$1" || return 1
+  before=$(pod_restarts "$1")
+  sleep "$POD_STABLE"
+  pods_on_node_ready "$1" || return 1
+  after=$(pod_restarts "$1")
+  changed=$(LC_ALL=C join <(echo "$before") <(echo "$after") | awk '$3>$2{print $1" ("$2"->"$3")"}' | tr '\n' ' ')
+  [ -z "$changed" ] || { echo "restarted while settling: $changed" >&2; return 1; }
+}
+
+# kube-vip: holder of the API VIP lease ("" if none).
+vip_holder() { kubectl -n kube-system get lease "$VIP_LEASE" -o jsonpath='{.spec.holderIdentity}' 2>/dev/null; }
+vip_moved_off() { local h; h=$(vip_holder); [ -n "$h" ] && [ "$h" != "$1" ] || { echo "lease held by ${h:-nobody}" >&2; return 1; }; }
+vip_answers() { command kubectl --context "$KUBE_CONTEXT" --server "https://$VIP:6443" --request-timeout=3s get --raw /readyz >/dev/null 2>&1 || { echo "VIP $VIP not answering" >&2; return 1; }; }
+
+# If server NODE holds the VIP, move it to another server before k3s restarts there:
+# kube-vip keeps advertising the VIP while the local apiserver is down (~10 s outage per
+# server on hop 1). Deleting its kube-vip pod hands the lease over in a few seconds.
+vip_move_off() {
+  local n=$1 pod
+  [ "$(vip_holder)" = "$n" ] || return 0
+  pod=$(kubectl -n kube-system get pods -l name=kube-vip-ds --field-selector "spec.nodeName=$n" -o name 2>/dev/null | head -1)
+  [ -n "$pod" ] || { log "$n holds the VIP but has no kube-vip pod; restarting anyway"; return 0; }
+  log "$n holds the VIP; deleting $pod so another server takes it"
+  kubectl -n kube-system delete "$pod" --wait=false >/dev/null || die "$n: couldn't delete $pod"
+  wait_until 90 "VIP lease to leave $n" vip_moved_off "$n"
+  wait_until 60 "VIP $VIP answering" vip_answers
+  log "VIP now on $(vip_holder)"
 }
 
 # Every node's kubelet version, "node version" per line.
@@ -554,6 +607,7 @@ upgrade_node() {
       drain_node "$n"
       state_set "$key" drain done
     fi
+    if is_server "$n"; then CUR_PHASE=vip; vip_move_off "$n"; fi
     CUR_PHASE=swap; state_set "$key" swap running
     old=$(binary_ver "$n")
     rsh "$n" "set -e; [ -x $LIBDIR/k3s-$v ]; if [ -n '$old' ] && [ ! -e $LIBDIR/k3s-$old ]; then cp -p /usr/local/bin/k3s $LIBDIR/k3s-$old; fi; \
@@ -582,7 +636,10 @@ upgrade_node() {
     state_set "$key" uncordon done
   fi
   CUR_PHASE=pods
+  # Give probes time to catch up before trusting "Ready", then require it to hold.
+  sleep "$POD_SETTLE"
   wait_until 900 "all pods on $n Ready" pods_on_node_ready "$n"
+  wait_until 600 "pods on $n Ready and not restarting for ${POD_STABLE}s" pods_on_node_stable "$n"
   CUR_PHASE=""
   state_set "$key" done done "$v"
   log "$n: on $v, all pods Ready"
