@@ -1,6 +1,21 @@
 # Post-quantum crypto and the k3s upgrade
 
-Status: plan, nothing done yet (2026-12-02).
+Status (2026-12-10): **section 2, the k3s upgrade, is done**, except the final
+hop to 1.37. Sections 2.8, 3 and 4 are still open.
+
+- k3s went from v1.25.12 to **v1.36.7+k3s1** (go1.26.11, containerd 2.3.7) on
+  2026-12-10, through `infra/k3s-upgrade/k3s-upgrade.sh` (PR #19). The hop log
+  and lessons learned are in the Outline runbook "Runbook: k3s upgrade
+  v1.25 → v1.36". The last hop to v1.37 wasn't taken; it's optional.
+- Add-ons moved along with it: kube-vip v1.3.2, cert-manager v1.21.3, MetalLB
+  v0.15.3 and CloudNativePG 1.30.2.
+- The 2.7 crypto check passes. On 2026-12-10 the API (VIP :6443), etcd peer
+  (k3s-01 :2380) and kubelet (k3s-04 :10250) all negotiated
+  `X25519MLKEM768` over TLS 1.3, tested with OpenSSL 4.1. Certificate
+  signatures are still `ecdsa_secp256r1_sha256` (the P-256 cluster CA, 2.8).
+
+The plan below is kept as written on 2026-12-02. Version numbers and "now"
+columns describe the cluster before the upgrade.
 
 ## Why
 
@@ -26,8 +41,8 @@ connection.
 |---|---|---|---|---|
 | Traefik TLS (`*.lab.emc2.build`, `id.emc2.build`) | X25519MLKEM768; Let's Encrypt **RSA-2048** certs | key exchange OK, cert legacy | cert-manager upgrade, then `privateKey` RSA-3072 or ECDSA-384 on all 76 Certificates | 3 |
 | Cloudflare edge (`emc2.build`) | X25519MLKEM768; ECDSA P-256 edge cert | Cloudflare's job | none | — |
-| cert-manager | v1.13.2 (2023) | old | upgrade (also blocks k3s ≥1.29, see 2.2) | 2.2, 3 |
-| **k3s** | **v1.25.12+k3s1** (2023-07), go1.20.6, containerd 1.7.1, cluster CA **P-256** | **worst item**: no PQ key exchange on API, kubelet or etcd; end of life | upgrade to 1.37 (this plan) | 2 |
+| cert-manager | v1.13.2 (2023) → **v1.21.3** (2026-12-10) | done | section 3 (key types) still open | 3 |
+| k3s | was v1.25.12+k3s1; **v1.36.7+k3s1** since 2026-12-10 (go1.26.11, containerd 2.3.7), cluster CA **P-256** | **done**: API, kubelet and etcd negotiate X25519MLKEM768 | optional hop to 1.37; CA (2.8) | 2 |
 | SSH, k3s nodes | OpenSSH 9.6p1; kex `sntrup761x25519` (PQ); host key Ed25519 | kex OK | OpenSSH 10.6 when Ubuntu ships it; ML-DSA host keys | 4 |
 | SSH, Proxmox | OpenSSH 10.0p2; kex `mlkem768x25519`; host key Ed25519 | kex OK | 10.6 + ML-DSA host keys when Debian ships it | 4 |
 | SSH client keys | `emc_sshkey`, `github_rsa` are ssh-rsa | check sizes | `ssh-mldsa44-ed25519` keys, roll out, retire RSA | 4 |
@@ -115,6 +130,8 @@ connection.
 | ceph-csi 3.15, proxmox-csi 0.11, Traefik 3.5.3 (chart 37.1.2), ARC 0.14.2, Tailscale 1.102.4, metrics-server/CoreDNS/local-path (bundled with k3s) | — | before hops 9-12 | Check each one's supported k8s range when you get there |
 
 ### 2.4 How: a resumable script, like the OS upgrade
+
+(Built: `infra/k3s-upgrade/k3s-upgrade.sh`, PR #19.)
 
 Add `infra/k3s-upgrade/k3s-upgrade.sh`, reusing the scaffolding of
 `k3s-os-upgrade.sh`: state file, resume, `--plan`, `--yes`, the PDB/CNPG
