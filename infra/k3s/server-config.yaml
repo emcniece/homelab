@@ -1,0 +1,20 @@
+# /etc/rancher/k3s/config.yaml on the servers (k3s-01/02/03). The other server flags are
+# still on the k3s.service ExecStart line.
+#
+# Longer leader-election timings for the controllers k3s embeds. etcd here is slow (100-200 ms
+# reads, multi-second stalls under load), and when kube-controller-manager misses its 10s
+# renew deadline k3s exits entirely: it took etcd's quorum down at 00:00 during hop 3 (with
+# the scheduled etcd snapshot) and restarted k3s-02 during a drain in hop 6. The defaults
+# are 15s lease / 10s renew deadline / 2s retry.
+kube-controller-manager-arg:
+  - leader-elect-lease-duration=60s
+  - leader-elect-renew-deadline=40s
+  - leader-elect-retry-period=5s
+kube-scheduler-arg:
+  - leader-elect-lease-duration=60s
+  - leader-elect-renew-deadline=40s
+  - leader-elect-retry-period=5s
+kube-cloud-controller-manager-arg:
+  - leader-elect-lease-duration=60s
+  - leader-elect-renew-deadline=40s
+  - leader-elect-retry-period=5s
