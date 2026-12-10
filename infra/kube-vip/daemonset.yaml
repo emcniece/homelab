@@ -39,13 +39,22 @@ spec:
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
+            # kube-vip.homelab/exclude=true takes a server out of the running: the
+            # DaemonSet controller removes its pod and the lease moves elsewhere.
+            # k3s-upgrade.sh sets it while that server's k3s restarts.
             nodeSelectorTerms:
               - matchExpressions:
                   - key: node-role.kubernetes.io/master
                     operator: Exists
+                  - key: kube-vip.homelab/exclude
+                    operator: NotIn
+                    values: ["true"]
               - matchExpressions:
                   - key: node-role.kubernetes.io/control-plane
                     operator: Exists
+                  - key: kube-vip.homelab/exclude
+                    operator: NotIn
+                    values: ["true"]
       tolerations:
         - effect: NoSchedule
           operator: Exists
@@ -77,12 +86,19 @@ spec:
               value: "false"
             - name: vip_leaderelection
               value: "true"
+            # Longer than kube-vip's defaults (15/10/2): restarting k3s on any server
+            # stalls API writes for >10 s, and with a 10 s renew deadline the holder
+            # dropped the VIP and the lease flipped, sometimes onto the server whose
+            # apiserver was still starting (k3s upgrade hop 2, ~30 s outage). A
+            # planned handoff (k3s-upgrade.sh labels the server kube-vip.homelab/exclude)
+            # still moves the VIP within a few seconds: kube-vip releases the lease on
+            # shutdown.
             - name: vip_leaseduration
-              value: "15"
+              value: "30"
             - name: vip_renewdeadline
-              value: "10"
+              value: "20"
             - name: vip_retryperiod
-              value: "2"
+              value: "4"
           securityContext:
             capabilities:
               add: ["NET_ADMIN", "NET_RAW", "SYS_TIME"]

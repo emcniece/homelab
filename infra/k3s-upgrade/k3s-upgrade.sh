@@ -50,8 +50,9 @@
 #   HOP_SETTLE       [300]       wait between hops when doing more than one
 #   POD_SETTLE       [90]        wait after a node restart before checking its pods
 #   POD_STABLE       [60]        then its pods must stay Ready, with no restarts, this long
-#   VIP / VIP_LEASE  [192.168.10.30 / plndr-cp-lock]  kube-vip address and lease; a server
-#                                holding the VIP hands it off before k3s restarts there
+#   VIP / VIP_LEASE  [192.168.10.30 / plndr-cp-lock]  kube-vip address and lease. Each server is
+#                                labelled kube-vip.homelab/exclude=true while k3s restarts there
+#                                (needs infra/kube-vip/daemonset.yaml's affinity)
 #   KUBEVIP_MIN      [0.8.0]     minimum kube-vip before any hop
 #   CERTMANAGER_SPAN [15]       cert-manager 1.X is assumed to support k8s up to 1.(X+SPAN)
 #   CNPG_SPAN        [7]         CloudNativePG 1.X is assumed to support k8s up to 1.(X+SPAN)
@@ -65,7 +66,7 @@
 #
 # Per hop, in order (each step checks the real system before acting):
 #   resolve → gates → vm-snapshot → etcd-snapshot → stage → <each server> → <each agent> → verify → cleanup
-#   Per node: [drain] → [move VIP off] → swap binary + restart → wait Ready on the new version → [uncordon]
+#   Per node: [drain] → [server: out of kube-vip] → swap binary + restart → wait Ready on the new version → [uncordon]
 #             → pods Ready, then stable (no restarts) for POD_STABLE seconds
 #   (pods that already Failed or Succeeded are ignored)
 #
@@ -269,19 +270,42 @@ vip_holder() { kubectl -n kube-system get lease "$VIP_LEASE" -o jsonpath='{.spec
 vip_moved_off() { local h; h=$(vip_holder); [ -n "$h" ] && [ "$h" != "$1" ] || { echo "lease held by ${h:-nobody}" >&2; return 1; }; }
 vip_answers() { command kubectl --context "$KUBE_CONTEXT" --server "https://$VIP:6443" --request-timeout=3s get --raw /readyz >/dev/null 2>&1 || { echo "VIP $VIP not answering" >&2; return 1; }; }
 
-# If server NODE holds the VIP, move it to another server before k3s restarts there:
-# kube-vip keeps advertising the VIP while the local apiserver is down (~10 s outage per
-# server on hop 1). Deleting its kube-vip pod hands the lease over in a few seconds.
+# kube-vip on servers other than NODE: how many pods are Ready.
+vip_others_ready() {
+  local n
+  n=$(kubectl -n kube-system get pods -l name=kube-vip-ds -o json | python3 -c '
+import json,sys
+print(sum(1 for p in json.load(sys.stdin)["items"]
+          if p["spec"].get("nodeName")!=sys.argv[1]
+          and any(c["type"]=="Ready" and c["status"]=="True" for c in p["status"].get("conditions",[]))))' "$1")
+  [ "${n:-0}" -ge 1 ] || { echo "no Ready kube-vip pod on another server" >&2; return 1; }
+}
+vip_pod_gone() {
+  [ -z "$(kubectl -n kube-system get pods -l name=kube-vip-ds --field-selector "spec.nodeName=$1" -o name 2>/dev/null)" ] \
+    || { echo "kube-vip pod still on $1" >&2; return 1; }
+}
+
+# Take server NODE out of the kube-vip election before k3s restarts there. kube-vip keeps
+# advertising the VIP while the local apiserver is down, and if the pod is merely deleted
+# the DaemonSet recreates it on the same node, where it can win the lease straight back
+# (hop 2). The DaemonSet's affinity excludes nodes labelled kube-vip.homelab/exclude=true,
+# so the pod goes away and stays away until vip_restore.
 vip_move_off() {
-  local n=$1 pod
-  [ "$(vip_holder)" = "$n" ] || return 0
-  pod=$(kubectl -n kube-system get pods -l name=kube-vip-ds --field-selector "spec.nodeName=$n" -o name 2>/dev/null | head -1)
-  [ -n "$pod" ] || { log "$n holds the VIP but has no kube-vip pod; restarting anyway"; return 0; }
-  log "$n holds the VIP; deleting $pod so another server takes it"
-  kubectl -n kube-system delete "$pod" --wait=false >/dev/null || die "$n: couldn't delete $pod"
+  local n=$1
+  wait_until 120 "a kube-vip pod Ready on another server" vip_others_ready "$n"
+  kubectl label node "$n" kube-vip.homelab/exclude=true --overwrite >/dev/null || die "$n: couldn't label it kube-vip.homelab/exclude"
+  wait_until 120 "kube-vip pod to leave $n" vip_pod_gone "$n"
   wait_until 90 "VIP lease to leave $n" vip_moved_off "$n"
   wait_until 60 "VIP $VIP answering" vip_answers
-  log "VIP now on $(vip_holder)"
+  log "$n out of the kube-vip election; VIP on $(vip_holder)"
+}
+
+# Put NODE back in the kube-vip election (no-op if it was never taken out).
+vip_restore() {
+  local n=$1
+  [ -n "$(kubectl get node "$n" -o jsonpath='{.metadata.labels.kube-vip\.homelab/exclude}' 2>/dev/null)" ] || return 0
+  kubectl label node "$n" kube-vip.homelab/exclude- >/dev/null || die "$n: couldn't remove the kube-vip.homelab/exclude label"
+  log "$n back in the kube-vip election"
 }
 
 # Every node's kubelet version, "node version" per line.
@@ -627,6 +651,7 @@ upgrade_node() {
     wait_until 300 "$n apiserver /readyz" api_ready "$n"
     wait_until 300 "$n etcd /readyz/etcd" etcd_ready "$n"
     wait_until 120 "$n apiserver reporting $v" api_on_version "$n" "$v"
+    vip_restore "$n"
   fi
   wait_until 300 "control plane healthy" control_plane_healthy
 
