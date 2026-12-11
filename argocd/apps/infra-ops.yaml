@@ -337,61 +337,6 @@ spec:
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: arc-minutes-runners
-  namespace: argocd
-  annotations:
-    argocd.argoproj.io/sync-wave: '1'
-spec:
-  project: homelab-infra
-  sources:
-  - repoURL: ghcr.io/actions/actions-runner-controller-charts
-    chart: gha-runner-scale-set
-    targetRevision: 0.14.2
-    helm:
-      releaseName: minutes-runners
-      valueFiles:
-      - $repo/infra/actions-runner-controller/runner-values-minutes.yaml
-      valuesObject:
-        controllerServiceAccount:
-          name: arc-gha-rs-controller
-          namespace: arc-systems
-  - repoURL: https://github.com/emcniece/homelab.git
-    targetRevision: main
-    ref: repo
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: arc-runners
-  ignoreDifferences:
-  - group: admissionregistration.k8s.io
-    kind: ValidatingWebhookConfiguration
-    jqPathExpressions:
-    - .webhooks[]?.clientConfig.caBundle
-  - group: admissionregistration.k8s.io
-    kind: MutatingWebhookConfiguration
-    jqPathExpressions:
-    - .webhooks[]?.clientConfig.caBundle
-  - group: apiextensions.k8s.io
-    kind: CustomResourceDefinition
-    jqPathExpressions:
-    - .spec.conversion.webhook.clientConfig.caBundle
-  - group: apiregistration.k8s.io
-    kind: APIService
-    jsonPointers:
-    - /spec/caBundle
-  - group: actions.github.com
-    kind: AutoscalingRunnerSet
-    jsonPointers:
-    - /metadata/annotations/actions.github.com~1values-hash
-  syncPolicy:
-    automated:
-      prune: false
-      selfHeal: true
-    syncOptions:
-    - RespectIgnoreDifferences=true
----
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
   name: arc-moneymaker-runners
   namespace: argocd
   annotations:

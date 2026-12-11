@@ -1,0 +1,148 @@
+# minutes deploys from its own repo (github.com/LangfordOGSociety/minutes, public), not from here.
+# Moved 2026-12-11; that repo is the source of truth for its manifests (deploy/homelab/README.md
+# there). What stays in this repo: this file, OpenBao and the ClusterSecretStore, the ARC controller
+# and registry mirror (infra/actions-runner-controller), Grafana's Minutes folder and mount
+# (infra/monitoring) and the old host's DNS record (infra/cloudflare/public-apps.tf).
+#
+# - AppProject minutes: only that repo and the runner chart, only the minutes, arc-runners and
+#   monitoring namespaces, and no cluster-scoped kinds but the minutes Namespace. A change merged
+#   in the app repo can't reach anything else in the cluster.
+# - minutes: deploy/homelab (the app, cloudflared, its ExternalSecrets). Image tags are committed
+#   there by the app repo's CI after its capture guard; no Image Updater.
+# - minutes-runner-objects: deploy/homelab/runners (BuildKit daemon, the runners' GitHub secret).
+# - arc-minutes-runners: the runner scale set chart with values from deploy/homelab/runners. Same
+#   name and release as when it was generated into infra-ops.yaml, so nothing is re-created.
+# - minutes-dashboard: deploy/grafana, the ConfigMap Grafana mounts.
+#
+# The repo is public, so no repository Secret or deploy key. Auto-sync with self-heal, prune off,
+# like everything else here.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: minutes
+  namespace: argocd
+  annotations:
+    # Before the Applications, which fail if their project doesn't exist yet.
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: minutes, deployed from its own repo
+  sourceRepos:
+    - https://github.com/LangfordOGSociety/minutes.git
+    - ghcr.io/actions/actions-runner-controller-charts
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: minutes
+    - server: https://kubernetes.default.svc
+      namespace: arc-runners
+    - server: https://kubernetes.default.svc
+      namespace: monitoring
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: minutes
+  namespace: argocd
+spec:
+  project: minutes
+  source:
+    repoURL: https://github.com/LangfordOGSociety/minutes.git
+    targetRevision: main
+    path: deploy/homelab
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: minutes
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - RespectIgnoreDifferences=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: minutes-runner-objects
+  namespace: argocd
+spec:
+  project: minutes
+  source:
+    repoURL: https://github.com/LangfordOGSociety/minutes.git
+    targetRevision: main
+    path: deploy/homelab/runners
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-runners
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - RespectIgnoreDifferences=true
+      # Same as infra-arc, which applied these objects until now.
+      - ServerSideApply=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arc-minutes-runners
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: minutes
+  sources:
+    - repoURL: ghcr.io/actions/actions-runner-controller-charts
+      chart: gha-runner-scale-set
+      targetRevision: 0.14.2
+      helm:
+        releaseName: minutes-runners
+        valueFiles:
+          - $repo/deploy/homelab/runners/values.yaml
+        # The chart finds the controller's ServiceAccount with `lookup`, which is always empty
+        # under helm template (what Argo CD runs); name it instead (gen-infra-apps.py does the same).
+        valuesObject:
+          controllerServiceAccount:
+            name: arc-gha-rs-controller
+            namespace: arc-systems
+    - repoURL: https://github.com/LangfordOGSociety/minutes.git
+      targetRevision: main
+      ref: repo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-runners
+  ignoreDifferences:
+    # A hash of the Helm values, which include Argo's valuesObject; not a spec change.
+    - group: actions.github.com
+      kind: AutoscalingRunnerSet
+      jsonPointers:
+        - /metadata/annotations/actions.github.com~1values-hash
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - RespectIgnoreDifferences=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: minutes-dashboard
+  namespace: argocd
+spec:
+  project: minutes
+  source:
+    repoURL: https://github.com/LangfordOGSociety/minutes.git
+    targetRevision: main
+    path: deploy/grafana
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - RespectIgnoreDifferences=true
