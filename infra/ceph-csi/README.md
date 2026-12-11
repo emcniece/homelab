@@ -52,9 +52,10 @@ incident report in Outline, "Runbook: Rotate the Ceph CSI key"). The old
 Caps are from ceph-csi's `docs/capabilities.md` for the installed version.
 
 **Key type:** Ceph 19.2.7 generates aes256k keys by default, and
-`cephcsi:v3.15.0` (librados 19.2.3) can't read them: every provision and mount
-fails with `rados: ret=-22, Invalid argument`. Create the keys as legacy
-`aes` with a keyring until ceph-csi is on librados >= 19.2.7:
+`cephcsi:v3.15.0` (librados 19.2.3) couldn't read them: every provision and
+mount failed with `rados: ret=-22, Invalid argument`. From v3.16 the image has
+Tentacle (v20) libraries, but upstream's `docs/capabilities.md` still creates
+CSI users with `--key-type=aes`, so keep using legacy `aes` keys:
 
 ```sh
 ssh pve1

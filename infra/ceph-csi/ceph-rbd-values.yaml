@@ -14,6 +14,12 @@ storageClass:
   create: true
   clusterID: "1ba546be-dc2f-48d2-b3dd-b232d0877403"
   pool: cephpool1
+  # Retain: deleting a PVC leaves the PV (Released) and its Ceph image or
+  # subvolume, so a mistaken delete can be undone. Clean up by hand: delete the
+  # PV, then the image (rbd rm) or subvolume. reclaimPolicy is immutable on a
+  # StorageClass, so changing it means deleting the StorageClass and letting
+  # Argo CD recreate it (existing PVs are not affected).
+  reclaimPolicy: Retain
 
 # The Secret is created by hand with kubectl (README.md, "Ceph users and
 # Secrets"), so no key is in git. create: false keeps Helm away from it;
