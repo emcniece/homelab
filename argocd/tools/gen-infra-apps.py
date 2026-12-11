@@ -45,6 +45,12 @@ APPS = {
   "infra-tailscale": ("tailscale", 0, [("kustomize", "infra/tailscale")], {}),
   "infra-monitoring": ("monitoring", 0, [("kustomize", "infra/monitoring")], {}),
   "infra-monitoring-ceph-mgr": ("monitoring", 0, [("kustomize", "infra/monitoring/ceph-mgr")], {}),
+  # Deploys new app images (writes digests into Applications); see
+  # infra/argocd-image-updater/. Same chart repo as Argo CD itself.
+  "infra-argocd-image-updater": ("argocd", 0, [
+      ("helm", "https://argoproj.github.io/argo-helm", "argocd-image-updater", "1.5.1", "argocd-image-updater",
+       ["infra/argocd-image-updater/values.yaml"]),
+      ("dir", "infra/argocd-image-updater", None, "values.yaml", False)], {"ssa": True}),
   "infra-arc": ("arc-systems", 0, [
       ("helm", "ghcr.io/actions/actions-runner-controller-charts", "gha-runner-scale-set-controller", "0.14.2", "arc",
        ["infra/actions-runner-controller/controller-values.yaml"]),
@@ -120,7 +126,8 @@ project = {"apiVersion": "argoproj.io/v1alpha1", "kind": "AppProject",
   "spec": {"description": "Cluster infrastructure under infra/ (Phase 2)",
            "sourceRepos": [REPO, "https://traefik.github.io/charts", "https://openbao.github.io/openbao-helm",
                            "https://charts.external-secrets.io", "https://kubernetes-sigs.github.io/descheduler/", "https://ceph.github.io/csi-charts",
-                           "ghcr.io/actions/actions-runner-controller-charts"],
+                           "ghcr.io/actions/actions-runner-controller-charts",
+                           "https://argoproj.github.io/argo-helm"],
            "destinations": [{"server": "https://kubernetes.default.svc", "namespace": "*"}],
            "clusterResourceWhitelist": [{"group": "*", "kind": "*"}]}}
 
@@ -133,7 +140,7 @@ groups = {
   "infra-project.yaml": [project],
   "infra-cluster.yaml": [k for k in APPS if k in ("infra-metallb", "infra-descheduler", "infra-kube-vip", "infra-coredns", "infra-cnpg-config", "infra-device-plugins", "infra-traefik")],
   "infra-secrets-storage.yaml": [k for k in APPS if k in ("infra-openbao", "infra-external-secrets", "infra-ceph-csi-rbd", "infra-ceph-csi-cephfs", "infra-ceph-csi", "infra-proxmox-csi")],
-  "infra-ops.yaml": [k for k in APPS if k in ("infra-tailscale", "infra-monitoring", "infra-monitoring-ceph-mgr", "infra-arc") or k.startswith("arc-")],
+  "infra-ops.yaml": [k for k in APPS if k in ("infra-tailscale", "infra-monitoring", "infra-monitoring-ceph-mgr", "infra-arc", "infra-argocd-image-updater") or k.startswith("arc-")],
 }
 if AUTO_LIST:
     print(",".join(sorted(set(APPS) - AUTO_EXCLUDE))); sys.exit(0)

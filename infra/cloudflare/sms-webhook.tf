@@ -16,7 +16,7 @@
 # engine; every other path on this hostname 404s at Cloudflare's edge,
 # before ever reaching the cluster.
 #
-# In-cluster connector: apps/moneymaker/sms-webhook-tunnel.yaml; its
+# In-cluster connector: k8s/sms-webhook-tunnel.yaml in the moneymaker repo; its
 # TUNNEL_TOKEN comes from the `sms_webhook_tunnel_token` output.
 
 locals {

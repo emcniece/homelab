@@ -1,0 +1,34 @@
+# Deploys new moneymaker engine images. Replaces moneymaker's GitHub Actions
+# deploy.yml, which ran `kubectl rollout restart deploy/moneymaker-engine`
+# after every push to main.
+#
+# CI pushes ghcr.io/emcniece/moneymaker:latest on every push to main. The
+# digest strategy follows that tag and writes the digest into the moneymaker
+# Application as a Kustomize image override (method: argocd, so nothing is
+# committed to git); Argo then rolls every workload that uses the image:
+# moneymaker-engine, moneymaker-dev and the premarket-scan CronJob.
+# The ApplicationSet ignores that field (ignoreApplicationDifferences in
+# argocd/apps/applicationset.yaml), or it would put it back.
+#
+# Not tracked: ghcr.io/emcniece/moneymaker-opend. Every OpenD restart is a
+# real MooMoo login, so it stays a deliberate `kubectl rollout restart
+# deploy/opend` (its pullPolicy is Always).
+apiVersion: argocd-image-updater.argoproj.io/v1alpha1
+kind: ImageUpdater
+metadata:
+  name: moneymaker
+  namespace: argocd
+  annotations:
+    # The CRD comes from the chart in the same sync.
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  writeBackConfig:
+    method: argocd
+  applicationRefs:
+    - namePattern: moneymaker
+      images:
+        - alias: engine
+          imageName: ghcr.io/emcniece/moneymaker:latest
+          commonUpdateSettings:
+            updateStrategy: digest
+            platforms: ["linux/amd64"]
