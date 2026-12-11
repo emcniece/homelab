@@ -64,21 +64,28 @@ ceph auth import -i kr && rm kr
 ```
 
 The Secrets are not in git (`secret.create: false` in both values files).
-Create or update them straight from Ceph so the key is never printed:
+The values live in OpenBao at `homelab/ceph-csi-rbd/csi-rbd-secret` and
+`homelab/ceph-csi-cephfs/csi-cephfs-secret`, and External Secrets writes them
+into the Secrets (`externalsecrets.yaml`; `kubectl apply -f` it, it isn't
+under Argo CD yet). Update a key straight from Ceph so it's never printed,
+with an OpenBao admin login (`BAO_ADDR`/`BAO_TOKEN` set):
 
 ```sh
-KEY=$(ssh pve1 ceph auth print-key client.k8s-rbd)
-kubectl -n ceph-csi-rbd patch secret csi-rbd-secret --type merge \
-  -p "{\"stringData\":{\"userID\":\"k8s-rbd\",\"userKey\":\"$KEY\"}}"
-KEY=$(ssh pve1 ceph auth print-key client.k8s-cephfs)
-kubectl -n ceph-csi-cephfs patch secret csi-cephfs-secret --type merge \
-  -p "{\"stringData\":{\"userID\":\"k8s-cephfs\",\"userKey\":\"$KEY\"}}"
+bao kv patch -mount=homelab ceph-csi-rbd/csi-rbd-secret \
+  userID=k8s-rbd userKey="$(ssh pve1 ceph auth print-key client.k8s-rbd)"
+bao kv patch -mount=homelab ceph-csi-cephfs/csi-cephfs-secret \
+  userID=k8s-cephfs userKey="$(ssh pve1 ceph auth print-key client.k8s-cephfs)"
+# ESO refreshes within an hour; to apply now:
+kubectl -n ceph-csi-rbd annotate externalsecret csi-rbd-secret force-sync=$(date +%s) --overwrite
+kubectl -n ceph-csi-cephfs annotate externalsecret csi-cephfs-secret force-sync=$(date +%s) --overwrite
+# then restart the provisioner and nodeplugin pods
 ```
 
-On a fresh install use `kubectl create secret generic` with the same keys
-(`csi-rbd-secret` also has `encryptionPassphrase`). Test a new key on a copy
-of the StorageClass pointing at a test Secret before switching the real one:
-a key the driver can't read breaks every new mount in the cluster.
+`csi-rbd-secret` also holds `encryptionPassphrase` (no volume uses RBD
+encryption today). Test a new key on a copy of the StorageClass pointing at a
+test Secret before changing the real one: a key the driver can't read breaks
+every new mount in the cluster. Where each credential's off-cluster copy lives:
+Outline, "Secrets: where each key lives".
 
 The rest of this file is the original 2025 install log.
 
