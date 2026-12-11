@@ -59,12 +59,19 @@ For each Application in the UI (or `argocd app diff <name>`):
    Leave `prune` off until you trust it. With prune on, deleting a PVC
    manifest deletes the PVC.
 
-Adoption log (2026-12-10): 43 apps synced and on auto-sync; see the list in
-`apps/applicationset.yaml`. Still manual: immich and
-apps-shared. subarr was removed (2026-12-11).
+Adoption log: every app is adopted and on auto-sync (self-heal on, prune
+off). 2026-12-10: the 43 ApplicationSet apps (list in
+`apps/applicationset.yaml`). 2026-12-11: `immich` and `apps-shared`, whose
+auto-sync is set in their own Applications (`apps/immich.yaml`,
+`apps/shared.yaml`) since no ApplicationSet owns them. subarr and plex were
+removed on 2026-12-11. Immich's `install.sh`, `update.sh` and `uninstall.sh`
+now refuse to run: change `apps/immich/values.yaml` or the chart version in
+`apps/immich.yaml` and merge to main.
 
-The first candidates were small, stateless apps: `searxng`, `homer`,
-`heimdall`, `stegastamp`. Leave the WordPress sites and `immich` for last.
+With prune off, removing a manifest from git leaves the live object behind,
+and the app shows OutOfSync ("requires pruning"). Delete the object by hand
+once the removal is merged. Delete it before the merge and self-heal
+recreates it from main.
 
 An object that's in git but not in the cluster shows as Missing, and a sync
 creates it. Read those before syncing: it's often something retired by hand
@@ -79,7 +86,7 @@ whose manifest was never deleted.
 | `apps/migration/` | only those Jobs |
 | `apps/example/`, `whoami/`, `whoami-media/` | not deployed; the two whoami dirs define the same objects |
 | `apps/immich/` | has its own Application (Helm chart + manifests) |
-| Deployment/StatefulSet `spec.replicas` | so `kubectl scale` (emby, plex at 0) isn't reverted |
+| Deployment/StatefulSet `spec.replicas` | so `kubectl scale` (emby at 0) isn't reverted |
 
 The Jobs stay in git as a record. Moving them to an `archive/` dir would make
 the exclude globs unnecessary.
