@@ -44,7 +44,6 @@ locals {
     "scrutiny",
     "slskd",
     "sonarr",
-    "subarr",
     "tdarr",
     "traefik",
   ])
