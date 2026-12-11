@@ -38,15 +38,56 @@ After getting clarification in https://github.com/ceph/ceph-csi-operator/issues/
 
 Created a CephFS in Proxmox, then found https://github.com/ceph/ceph-csi/discussions/4396
 
-To create a CephFS user:
+## Ceph users and Secrets
+
+Since 2026-12-11 the driver uses two narrow users (rotation runbook and
+incident report in Outline, "Runbook: Rotate the Ceph CSI key"). The old
+`client.k8s-csi-rbd` user (`allow *`, key committed to this repo) is deleted.
+
+| User | Caps |
+|---|---|
+| `client.k8s-rbd` | `mon 'profile rbd'`, `osd 'profile rbd pool=cephpool1'`, `mgr 'profile rbd pool=cephpool1'` |
+| `client.k8s-cephfs` | `mon 'allow r fsname=cephfs'`, `mgr 'allow rw'`, `osd 'allow rwx tag cephfs metadata=cephfs, allow rw tag cephfs data=cephfs'`, `mds 'allow r fsname=cephfs path=/volumes, allow rws fsname=cephfs path=/volumes/csi'` |
+
+Caps are from ceph-csi's `docs/capabilities.md` for the installed version.
+
+**Key type:** Ceph 19.2.7 generates aes256k keys by default, and
+`cephcsi:v3.15.0` (librados 19.2.3) can't read them: every provision and mount
+fails with `rados: ret=-22, Invalid argument`. Create the keys as legacy
+`aes` with a keyring until ceph-csi is on librados >= 19.2.7:
 
 ```sh
 ssh pve1
-sudo ceph auth get-or-create client.k8s-csi-rbd
-sudo ceph auth caps client.k8s-csi-rbd mon 'allow *' osd 'allow *' mgr 'allow *' mds 'allow *'
+umask 077; ceph-authtool kr --create-keyring --key-type aes --gen-key -n client.k8s-rbd \
+  --cap mon 'profile rbd' --cap osd 'profile rbd pool=cephpool1' --cap mgr 'profile rbd pool=cephpool1'
+ceph auth import -i kr && rm kr
 ```
 
-Filled out ./ceph-rbd-values.yaml and ./ceph-cephfs-values.yaml.
+The Secrets are not in git (`secret.create: false` in both values files).
+The values live in OpenBao at `homelab/ceph-csi-rbd/csi-rbd-secret` and
+`homelab/ceph-csi-cephfs/csi-cephfs-secret`, and External Secrets writes them
+into the Secrets (`externalsecrets.yaml`; `kubectl apply -f` it, it isn't
+under Argo CD yet). Update a key straight from Ceph so it's never printed,
+with an OpenBao admin login (`BAO_ADDR`/`BAO_TOKEN` set):
+
+```sh
+bao kv patch -mount=homelab ceph-csi-rbd/csi-rbd-secret \
+  userID=k8s-rbd userKey="$(ssh pve1 ceph auth print-key client.k8s-rbd)"
+bao kv patch -mount=homelab ceph-csi-cephfs/csi-cephfs-secret \
+  userID=k8s-cephfs userKey="$(ssh pve1 ceph auth print-key client.k8s-cephfs)"
+# ESO refreshes within an hour; to apply now:
+kubectl -n ceph-csi-rbd annotate externalsecret csi-rbd-secret force-sync=$(date +%s) --overwrite
+kubectl -n ceph-csi-cephfs annotate externalsecret csi-cephfs-secret force-sync=$(date +%s) --overwrite
+# then restart the provisioner and nodeplugin pods
+```
+
+`csi-rbd-secret` also holds `encryptionPassphrase` (no volume uses RBD
+encryption today). Test a new key on a copy of the StorageClass pointing at a
+test Secret before changing the real one: a key the driver can't read breaks
+every new mount in the cluster. Where each credential's off-cluster copy lives:
+Outline, "Secrets: where each key lives".
+
+The rest of this file is the original 2025 install log.
 
 Installing:
 

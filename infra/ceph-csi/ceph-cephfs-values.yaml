@@ -15,7 +15,8 @@ storageClass:
   clusterID: "1ba546be-dc2f-48d2-b3dd-b232d0877403"
   fsName: cephfs
 
+# The Secret is created by hand with kubectl (README.md, "Ceph users and
+# Secrets"), so no key is in git. create: false keeps Helm away from it;
+# the live Secret is also annotated helm.sh/resource-policy=keep.
 secret:
-  create: true
-  userID: k8s-csi-rbd
-  userKey: AQD6TvZnnJ3TNhAALhKuzpMZuDShUV3UldMp2A==
+  create: false
