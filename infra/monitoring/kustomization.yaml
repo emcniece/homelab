@@ -60,10 +60,6 @@ configMapGenerator:
   - name: grafana-dashboards-belay
     files:
       - dashboards/belay/overview.json
-  # Source of truth: deploy/grafana/minutes.json in the LangfordOGSociety/minutes repo.
-  - name: grafana-dashboards-minutes
-    files:
-      - dashboards/minutes/overview.json
 
 generatorOptions:
   # Pin the generated ConfigMap name (no hash suffix) so the Deployment's

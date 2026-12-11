@@ -14,6 +14,7 @@ argocd/
   apps/immich.yaml           Immich: Helm chart + apps/immich manifests
   apps/shared.yaml           apps/shared-pvcs.yaml
   apps/moneymaker.yaml       moneymaker, deployed from its own repo (see below)
+  apps/minutes.yaml          minutes, deployed from its own (public) repo, same pattern
   apps/infra-project.yaml    AppProject homelab-infra (cluster-scoped kinds allowed)
   apps/infra-*.yaml          one Application per infra/ component (Phase 2)
 ```
@@ -136,6 +137,12 @@ Cluster-side pieces stay here: the runners (`infra/actions-runner-controller`),
 the SMS webhook tunnel's Terraform (`infra/cloudflare/sms-webhook.tf`), the
 Grafana dashboards (`infra/monitoring/dashboards/moneymaker`) and
 `infra/argocd-image-updater/imageupdater-moneymaker.yaml`.
+
+`minutes` moved the same way on 2026-12-11 (`apps/minutes.yaml`): its app, CI runners, BuildKit daemon,
+ExternalSecrets and Grafana dashboard ConfigMap come from `deploy/homelab` and `deploy/grafana` of
+github.com/LangfordOGSociety/minutes. The repo is public, so there is no deploy key; the AppProject
+`minutes` limits it to the `minutes`, `arc-runners` and `monitoring` namespaces. Images are not
+updated by Image Updater: that repo's CI commits the tags after waiting out any live meeting capture.
 
 To add another repo the same way, copy `apps/moneymaker.yaml`: new deploy key
 (`gh repo deploy-key add --repo <repo> <key>.pub`, read-only), the private key in OpenBao, and

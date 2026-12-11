@@ -59,7 +59,6 @@ APPS = {
 RUNNERS = {  # release: values files (in order)
   "belay-runners": ["runner-values-belay.yaml"],
   "glyphdex-runners": ["runner-values.yaml"],
-  "minutes-runners": ["runner-values-minutes.yaml"],
   "moneymaker-runners": ["runner-values-moneymaker.yaml"],
   "trailwave-runners": ["runner-values-trailwave.yaml"],
   "trailwave-runners-e2e": ["runner-values-trailwave.yaml", "runner-values-trailwave-e2e.yaml"],
