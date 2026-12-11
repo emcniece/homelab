@@ -16,6 +16,7 @@ spec:
   - https://traefik.github.io/charts
   - https://openbao.github.io/openbao-helm
   - https://charts.external-secrets.io
+  - https://kubernetes-sigs.github.io/descheduler/
   - https://ceph.github.io/csi-charts
   - ghcr.io/actions/actions-runner-controller-charts
   destinations:
