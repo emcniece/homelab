@@ -1,0 +1,10 @@
+# Prometheus target for the Ceph MGR metrics on the Proxmox hosts. Kept out of
+# ../kustomization.yaml: its commonLabels also add a selector, and a Service
+# with a selector gets its endpoints from matching pods, replacing the
+# hand-written Endpoints. Apply with: kubectl apply -k infra/monitoring/ceph-mgr
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+resources:
+  - service.yaml
+  - endpoints.yaml

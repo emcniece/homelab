@@ -34,13 +34,13 @@ The Ceph monitoring setup uses a **multi-endpoint approach** for high availabili
 
 ## Components
 
-### 1. Ceph MGR Endpoints (`ceph-mgr-endpoints.yaml`)
+### 1. Ceph MGR Endpoints (`ceph-mgr/endpoints.yaml`)
 Defines the static IP addresses of all three Proxmox hosts that can run the Ceph Manager:
 - `192.168.10.3` (pve1) - mapped to k3s-04
 - `192.168.10.4` (pve2) - mapped to k3s-05  
 - `192.168.10.5` (pve3) - mapped to k3s-06
 
-### 2. Ceph MGR Service (`ceph-mgr-service.yaml`)
+### 2. Ceph MGR Service (`ceph-mgr/service.yaml`)
 Headless service (ClusterIP: None) that references the endpoints above. This allows Prometheus to discover and scrape all three endpoints.
 
 ### 3. Prometheus Scrape Config
@@ -87,8 +87,7 @@ cd homelab/infra/monitoring
 kubectl apply -k .
 
 # Or apply Ceph resources individually
-kubectl apply -f ceph-mgr-service.yaml
-kubectl apply -f ceph-mgr-endpoints.yaml
+kubectl apply -k ceph-mgr
 
 # Restart Prometheus to reload configuration
 kubectl rollout restart deployment/prometheus -n monitoring
@@ -351,14 +350,14 @@ groups:
 
 ### Updating Endpoints
 
-If you add or remove Proxmox hosts, update `ceph-mgr-endpoints.yaml`:
+If you add or remove Proxmox hosts, update `ceph-mgr/endpoints.yaml`:
 
 ```bash
 # Edit the file
-vim homelab/infra/monitoring/ceph-mgr-endpoints.yaml
+vim homelab/infra/monitoring/ceph-mgr/endpoints.yaml
 
 # Apply changes
-kubectl apply -f homelab/infra/monitoring/ceph-mgr-endpoints.yaml
+kubectl apply -k homelab/infra/monitoring/ceph-mgr
 
 # No Prometheus restart needed - service discovery picks up changes automatically
 ```

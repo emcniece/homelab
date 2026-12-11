@@ -27,8 +27,7 @@ resources:
   - kube-state-metrics-serviceaccount.yaml
   - kube-state-metrics-deployment.yaml
   - kube-state-metrics-service.yaml
-  - ceph-mgr-service.yaml
-  - ceph-mgr-endpoints.yaml
+  # ceph-mgr's Service and Endpoints: ceph-mgr/ (kubectl apply -k infra/monitoring/ceph-mgr)
   - loki-configmap.yaml
   - loki-rules.yaml
   - loki-pvc.yaml
@@ -74,3 +73,4 @@ generatorOptions:
 commonLabels:
   app.kubernetes.io/part-of: monitoring
   app.kubernetes.io/managed-by: kustomize
+
