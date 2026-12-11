@@ -1,0 +1,187 @@
+# Daily Raft snapshot of OpenBao, uploaded to a Backblaze B2 bucket.
+#
+#   snapshot (initContainer, openbao image): logs in with Kubernetes auth as
+#     role raft-snapshot (policy: read sys/storage/raft/snapshot only), saves
+#     the snapshot to an emptyDir, revokes its token.
+#   upload (python, stdlib only): B2 native API, checks the SHA-1 B2 reports
+#     against the local file.
+#
+# The snapshot holds OpenBao's data encrypted with its barrier key, which the
+# seal key protects. It's useless without the seal key (Secret
+# openbao/openbao-seal, copy in the password manager), and the seal key is
+# needed to restore it.
+#
+# B2: private bucket, application key restricted to it with write-only access,
+# so the cluster can add snapshots but can't read or delete them. A lifecycle
+# rule on the bucket expires old ones. See README.md, "Backups".
+#
+# Applied by hand: kubectl apply -f infra/openbao/backup.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: openbao-snapshot
+  namespace: openbao
+---
+# homelab/openbao/b2-raft-snapshots in OpenBao: B2_KEY_ID, B2_APP_KEY, B2_BUCKET
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: b2-raft-snapshots
+  namespace: openbao
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: b2-raft-snapshots
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  dataFrom:
+  - extract:
+      key: openbao/b2-raft-snapshots
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openbao-snapshot-upload
+  namespace: openbao
+data:
+  upload.py: |
+    """Upload one file to B2 with the native API (v3), verifying its SHA-1."""
+    import base64, hashlib, json, os, sys, time, urllib.parse, urllib.request
+
+    path, name = sys.argv[1], sys.argv[2]
+    key_id, app_key, bucket = (os.environ[k] for k in ("B2_KEY_ID", "B2_APP_KEY", "B2_BUCKET"))
+
+    def call(url, data=None, headers=None, method=None):
+        req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.load(r)
+
+    basic = base64.b64encode(f"{key_id}:{app_key}".encode()).decode()
+    auth = call("https://api.backblazeb2.com/b2api/v3/b2_authorize_account",
+                headers={"Authorization": "Basic " + basic})
+    api = auth["apiInfo"]["storageApi"]
+    allowed = api.get("allowed", {}).get("buckets") or []
+    ids = [b["id"] for b in allowed if b.get("name") == bucket]
+    if not ids:
+        listed = call(api["apiUrl"] + "/b2api/v3/b2_list_buckets", method="POST",
+                      data=json.dumps({"accountId": auth["accountId"], "bucketName": bucket}).encode(),
+                      headers={"Authorization": auth["authorizationToken"]})
+        ids = [b["bucketId"] for b in listed["buckets"]]
+    if not ids:
+        sys.exit(f"bucket {bucket!r} not visible to this key")
+
+    body = open(path, "rb").read()
+    if not body:
+        sys.exit("snapshot is empty")
+    sha1 = hashlib.sha1(body).hexdigest()
+
+    for attempt in range(1, 4):
+        try:
+            up = call(api["apiUrl"] + "/b2api/v3/b2_get_upload_url", method="POST",
+                      data=json.dumps({"bucketId": ids[0]}).encode(),
+                      headers={"Authorization": auth["authorizationToken"]})
+            res = call(up["uploadUrl"], data=body, method="POST", headers={
+                "Authorization": up["authorizationToken"],
+                "X-Bz-File-Name": urllib.parse.quote(name),
+                "Content-Type": "application/octet-stream",
+                "Content-Length": str(len(body)),
+                "X-Bz-Content-Sha1": sha1,
+            })
+            break
+        except Exception as e:  # B2 asks clients to get a new upload URL and retry
+            print(f"upload attempt {attempt} failed: {e}", file=sys.stderr)
+            if attempt == 3:
+                raise
+            time.sleep(10 * attempt)
+
+    if res.get("contentSha1") != sha1 or int(res.get("contentLength", -1)) != len(body):
+        sys.exit(f"B2 stored something else: {res.get('contentSha1')} {res.get('contentLength')}")
+    print(f"uploaded {name}: {len(body)} bytes, sha1 {sha1}")
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: openbao-raft-snapshot
+  namespace: openbao
+spec:
+  schedule: "17 3 * * *"
+  timeZone: America/Vancouver
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: openbao-raft-snapshot
+        spec:
+          serviceAccountName: openbao-snapshot
+          restartPolicy: Never
+          # Short names only: keeps api.backblazeb2.com out of the
+          # lab.emc2.build search domain (see Outline, "DNS Model").
+          dnsConfig:
+            options: [{ name: ndots, value: "2" }]
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile: { type: RuntimeDefault }
+          initContainers:
+          - name: snapshot
+            image: quay.io/openbao/openbao:2.7.3   # match the server
+            command: ["/bin/sh", "-ec"]
+            args:
+            - |
+              export BAO_ADDR=https://openbao-active.openbao.svc:8200 BAO_CACERT=/tls/ca.crt
+              BAO_TOKEN=$(bao write -field=token auth/kubernetes/login role=raft-snapshot \
+                jwt=@/var/run/secrets/kubernetes.io/serviceaccount/token)
+              export BAO_TOKEN
+              bao operator raft snapshot save /work/raft.snap
+              bao token revoke -self
+              ls -l /work/raft.snap
+            env:
+            - { name: HOME, value: /work }
+            resources:
+              requests: { cpu: 50m, memory: 64Mi }
+              limits: { memory: 256Mi }
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: [ALL] }
+            volumeMounts:
+            - { name: work, mountPath: /work }
+            - { name: tls, mountPath: /tls, readOnly: true }
+          containers:
+          - name: upload
+            image: python:3.13-alpine
+            command: ["/bin/sh", "-ec"]
+            args:
+            - python3 /scripts/upload.py /work/raft.snap "openbao/raft-$(date -u +%Y%m%dT%H%M%SZ).snap"
+            envFrom:
+            - secretRef: { name: b2-raft-snapshots }
+            resources:
+              requests: { cpu: 50m, memory: 64Mi }
+              limits: { memory: 256Mi }
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: [ALL] }
+            volumeMounts:
+            - { name: work, mountPath: /work, readOnly: true }
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+          volumes:
+          - name: work
+            emptyDir: { sizeLimit: 1Gi }
+          - name: tls
+            secret:
+              secretName: openbao-tls
+              items: [{ key: ca.crt, path: ca.crt }]
+          - name: scripts
+            configMap: { name: openbao-snapshot-upload }

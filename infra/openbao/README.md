@@ -90,6 +90,58 @@ one at a time (`updateStrategy: OnDelete`); each unseals itself.
 - **Lost a node:** the other two keep quorum. Its pod stays Pending until the
   node is back (local-path volume); or delete its PVCs and pod to rebuild it
   on another node, and it rejoins.
-- **Backups:** `bao operator raft snapshot save` (not automated yet).
+- **Backups:** daily Raft snapshots to B2; see "Backups" below.
 - **Root token:** revoke it once you've set up a personal login; generate a
   new one with the recovery key: `bao operator generate-root`.
+
+## Backups
+
+`backup.yaml`: a CronJob takes a Raft snapshot every day at 03:17 Pacific
+and uploads it to a Backblaze B2 bucket as `openbao/raft-<UTC time>.snap`.
+Alerts `OpenBaoSnapshotStale` and `OpenBaoSnapshotNeverSucceeded`
+(`infra/monitoring/prometheus-rules.yaml`) fire if it stops.
+
+- The job logs in with Kubernetes auth (role `raft-snapshot`, policy: read
+  `sys/storage/raft/snapshot` only; `configure.sh`) and revokes its token.
+- The B2 key is **write-only** and restricted to the bucket: the cluster can
+  add snapshots but can't read or delete them. The bucket's lifecycle rule
+  removes old ones.
+- The B2 key and bucket name are in OpenBao at
+  `homelab/openbao/b2-raft-snapshots` (`B2_KEY_ID`, `B2_APP_KEY`,
+  `B2_BUCKET`). **Keep a copy off-cluster too**: if OpenBao is gone, you
+  need a key that can *read* the bucket to restore. Use your B2 account login
+  or a separate read key.
+- A snapshot is encrypted with OpenBao's barrier key, which the seal key
+  protects. Restoring needs the **same seal key** (`openbao/openbao-seal`).
+
+### Setting it up
+
+1. B2: create a private bucket with default encryption (SSE-B2) on, and a
+   custom lifecycle rule: hide files 30 days after upload, delete them 1 day
+   after hiding
+   (`daysFromUploadingToHiding: 30`, `daysFromHidingToDeleting: 1`).
+2. B2: Application Keys -> Add: restricted to that bucket, access
+   **Write Only**.
+3. OpenBao: `bao kv put -mount=homelab openbao/b2-raft-snapshots
+   B2_KEY_ID=... B2_APP_KEY=... B2_BUCKET=...`
+4. `configure.sh` (adds the policy and role), then
+   `kubectl apply -f infra/openbao/backup.yaml` and
+   `kubectl apply -k infra/monitoring`.
+5. Test: `kubectl -n openbao create job --from=cronjob/openbao-raft-snapshot snap-test`,
+   then check the logs and that the file is in the bucket.
+
+### Restoring
+
+```sh
+# Download the snapshot from B2 (web UI or a read key), then:
+kubectl -n openbao cp raft-<time>.snap openbao-0:/tmp/raft.snap
+kubectl -n openbao exec -it openbao-0 -- sh
+export BAO_TOKEN=...   # admin login, or a root token from generate-root
+bao operator raft snapshot restore /tmp/raft.snap
+```
+
+This replaces everything in OpenBao with the snapshot's contents, including
+logins and policies. On a rebuilt cluster, install OpenBao with the same seal
+key first (Install steps 1-3 and `bao operator init`), then restore. The
+restore brings back the old data, auth and tokens; the init's new root token
+stops working.
