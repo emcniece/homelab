@@ -11,17 +11,12 @@ metadata:
     argocd.argoproj.io/sync-wave: '-3'
 spec:
   project: homelab-infra
-  sources:
-  - repoURL: https://github.com/emcniece/homelab.git
+  source:
+    repoURL: https://github.com/emcniece/homelab.git
     targetRevision: argocd-phase2
     path: infra/cert-manager
     directory:
       include: cert-manager-core.yaml
-  - repoURL: https://github.com/emcniece/homelab.git
-    targetRevision: argocd-phase2
-    path: infra/traefik
-    directory:
-      include: cert-manager.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: cert-manager
@@ -45,6 +40,7 @@ spec:
   syncPolicy:
     syncOptions:
     - RespectIgnoreDifferences=true
+    - ServerSideApply=true
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application

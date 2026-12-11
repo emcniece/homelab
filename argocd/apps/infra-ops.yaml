@@ -178,6 +178,10 @@ spec:
       releaseName: belay-runners
       valueFiles:
       - $repo/infra/actions-runner-controller/runner-values-belay.yaml
+      valuesObject:
+        controllerServiceAccount:
+          name: arc-gha-rs-controller
+          namespace: arc-systems
   - repoURL: https://github.com/emcniece/homelab.git
     targetRevision: argocd-phase2
     ref: repo
@@ -201,6 +205,10 @@ spec:
     kind: APIService
     jsonPointers:
     - /spec/caBundle
+  - group: actions.github.com
+    kind: AutoscalingRunnerSet
+    jsonPointers:
+    - /metadata/annotations/actions.github.com~1values-hash
   syncPolicy:
     syncOptions:
     - RespectIgnoreDifferences=true
@@ -222,6 +230,10 @@ spec:
       releaseName: glyphdex-runners
       valueFiles:
       - $repo/infra/actions-runner-controller/runner-values.yaml
+      valuesObject:
+        controllerServiceAccount:
+          name: arc-gha-rs-controller
+          namespace: arc-systems
   - repoURL: https://github.com/emcniece/homelab.git
     targetRevision: argocd-phase2
     ref: repo
@@ -245,6 +257,10 @@ spec:
     kind: APIService
     jsonPointers:
     - /spec/caBundle
+  - group: actions.github.com
+    kind: AutoscalingRunnerSet
+    jsonPointers:
+    - /metadata/annotations/actions.github.com~1values-hash
   syncPolicy:
     syncOptions:
     - RespectIgnoreDifferences=true
@@ -266,6 +282,10 @@ spec:
       releaseName: minutes-runners
       valueFiles:
       - $repo/infra/actions-runner-controller/runner-values-minutes.yaml
+      valuesObject:
+        controllerServiceAccount:
+          name: arc-gha-rs-controller
+          namespace: arc-systems
   - repoURL: https://github.com/emcniece/homelab.git
     targetRevision: argocd-phase2
     ref: repo
@@ -289,6 +309,10 @@ spec:
     kind: APIService
     jsonPointers:
     - /spec/caBundle
+  - group: actions.github.com
+    kind: AutoscalingRunnerSet
+    jsonPointers:
+    - /metadata/annotations/actions.github.com~1values-hash
   syncPolicy:
     syncOptions:
     - RespectIgnoreDifferences=true
@@ -310,6 +334,10 @@ spec:
       releaseName: moneymaker-runners
       valueFiles:
       - $repo/infra/actions-runner-controller/runner-values-moneymaker.yaml
+      valuesObject:
+        controllerServiceAccount:
+          name: arc-gha-rs-controller
+          namespace: arc-systems
   - repoURL: https://github.com/emcniece/homelab.git
     targetRevision: argocd-phase2
     ref: repo
@@ -333,6 +361,10 @@ spec:
     kind: APIService
     jsonPointers:
     - /spec/caBundle
+  - group: actions.github.com
+    kind: AutoscalingRunnerSet
+    jsonPointers:
+    - /metadata/annotations/actions.github.com~1values-hash
   syncPolicy:
     syncOptions:
     - RespectIgnoreDifferences=true
@@ -354,6 +386,10 @@ spec:
       releaseName: trailwave-runners
       valueFiles:
       - $repo/infra/actions-runner-controller/runner-values-trailwave.yaml
+      valuesObject:
+        controllerServiceAccount:
+          name: arc-gha-rs-controller
+          namespace: arc-systems
   - repoURL: https://github.com/emcniece/homelab.git
     targetRevision: argocd-phase2
     ref: repo
@@ -377,6 +413,10 @@ spec:
     kind: APIService
     jsonPointers:
     - /spec/caBundle
+  - group: actions.github.com
+    kind: AutoscalingRunnerSet
+    jsonPointers:
+    - /metadata/annotations/actions.github.com~1values-hash
   syncPolicy:
     syncOptions:
     - RespectIgnoreDifferences=true
@@ -399,6 +439,10 @@ spec:
       valueFiles:
       - $repo/infra/actions-runner-controller/runner-values-trailwave.yaml
       - $repo/infra/actions-runner-controller/runner-values-trailwave-e2e.yaml
+      valuesObject:
+        controllerServiceAccount:
+          name: arc-gha-rs-controller
+          namespace: arc-systems
   - repoURL: https://github.com/emcniece/homelab.git
     targetRevision: argocd-phase2
     ref: repo
@@ -422,6 +466,10 @@ spec:
     kind: APIService
     jsonPointers:
     - /spec/caBundle
+  - group: actions.github.com
+    kind: AutoscalingRunnerSet
+    jsonPointers:
+    - /metadata/annotations/actions.github.com~1values-hash
   syncPolicy:
     syncOptions:
     - RespectIgnoreDifferences=true
