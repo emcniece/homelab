@@ -36,9 +36,9 @@ APPS = {
       ("helm", "https://charts.external-secrets.io", "external-secrets", "2.15.0", "external-secrets", ["infra/external-secrets/values.yaml"]),
       ("dir", "infra/external-secrets", None, "values.yaml", True)], {"ssa": True}),
   "infra-ceph-csi-rbd": ("ceph-csi-rbd", -1, [
-      ("helm", "https://ceph.github.io/csi-charts", "ceph-csi-rbd", "3.16.3", "ceph-csi-rbd", ["infra/ceph-csi/ceph-rbd-values.yaml"])], {}),
+      ("helm", "https://ceph.github.io/csi-charts", "ceph-csi-rbd", "3.17.2", "ceph-csi-rbd", ["infra/ceph-csi/ceph-rbd-values.yaml"])], {}),
   "infra-ceph-csi-cephfs": ("ceph-csi-cephfs", -1, [
-      ("helm", "https://ceph.github.io/csi-charts", "ceph-csi-cephfs", "3.16.3", "ceph-csi-cephfs", ["infra/ceph-csi/ceph-cephfs-values.yaml"])], {}),
+      ("helm", "https://ceph.github.io/csi-charts", "ceph-csi-cephfs", "3.17.2", "ceph-csi-cephfs", ["infra/ceph-csi/ceph-cephfs-values.yaml"])], {}),
   "infra-ceph-csi": ("ceph-csi-operator-system", -1, [
       ("dir", "infra/ceph-csi", "{externalsecrets.yaml,ceph-osi-operator-resources.yaml}", None, False)], {}),
   "infra-proxmox-csi": ("csi-proxmox", -1, [("kustomize", "infra/k8s-proxmox-csi")], {}),
