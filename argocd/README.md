@@ -60,8 +60,8 @@ For each Application in the UI (or `argocd app diff <name>`):
    manifest deletes the PVC.
 
 Adoption log (2026-12-10): 43 apps synced and on auto-sync; see the list in
-`apps/applicationset.yaml`. Still manual: subarr (Deployment/Service/PVC not
-running), immich and apps-shared.
+`apps/applicationset.yaml`. Still manual: immich and
+apps-shared. subarr was removed (2026-12-11).
 
 The first candidates were small, stateless apps: `searxng`, `homer`,
 `heimdall`, `stegastamp`. Leave the WordPress sites and `immich` for last.
