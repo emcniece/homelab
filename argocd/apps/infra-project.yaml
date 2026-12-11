@@ -1,0 +1,26 @@
+# Phase 2: infra/ under Argo CD. Generated from one table so every Application
+# has the same options; edit by hand or regenerate. prune is off everywhere:
+# removing a manifest from git leaves the live object (delete it after the merge).
+# Helm releases keep their release names, so Argo adopts the live objects.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: homelab-infra
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '-5'
+spec:
+  description: Cluster infrastructure under infra/ (Phase 2)
+  sourceRepos:
+  - https://github.com/emcniece/homelab.git
+  - https://traefik.github.io/charts
+  - https://openbao.github.io/openbao-helm
+  - https://charts.external-secrets.io
+  - https://ceph.github.io/csi-charts
+  - ghcr.io/actions/actions-runner-controller-charts
+  destinations:
+  - server: https://kubernetes.default.svc
+    namespace: '*'
+  clusterResourceWhitelist:
+  - group: '*'
+    kind: '*'
