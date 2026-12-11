@@ -15,6 +15,10 @@ metadata:
 spec:
   # ClusterIP None for headless service (Endpoints-based)
   clusterIP: None
+  # A headless Service with no selector defaults to RequireDualStack, which the
+  # (IPv4-only) cluster now rejects on every apply. The endpoints are IPv4.
+  ipFamilyPolicy: SingleStack
+  ipFamilies: [IPv4]
   ports:
     - name: metrics
       port: 9283

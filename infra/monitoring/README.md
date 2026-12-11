@@ -32,8 +32,8 @@ This directory contains Kubernetes manifests for a complete monitoring stack inc
 - **ServiceAccount**: `kube-state-metrics-serviceaccount.yaml` - RBAC for kube-state-metrics
 
 ### Ceph Manager Metrics
-- **Service**: `ceph-mgr-service.yaml` - Headless service for Ceph MGR metrics
-- **Endpoints**: `ceph-mgr-endpoints.yaml` - Direct endpoints to all three Proxmox hosts (pve1, pve2, pve3)
+- **Service**: `ceph-mgr/service.yaml` - Headless, selectorless, IPv4-only service for Ceph MGR metrics
+- **Endpoints**: `ceph-mgr/endpoints.yaml` - Direct endpoints to all three Proxmox hosts (pve1, pve2, pve3)
 - **Note**: The Ceph MGR Prometheus exporter runs on the active manager (port 9283). Prometheus scrapes all three hosts to handle MGR failover automatically.
 
 ## Deployment
@@ -98,11 +98,16 @@ Grafana's own alert rules (`grafana-alert-rules.yaml`, Ceph) are separate and do
 
 ### Applying changes here
 
-`kubectl apply -k .` currently fails: `ceph-mgr-service.yaml` asks for dual-stack, which the cluster doesn't support. Apply the resources you changed from the rendered kustomization instead, so the kustomize labels stay:
-
 ```sh
-kubectl kustomize . | yq 'select(.metadata.name == "alertmanager-config")' | kubectl apply -f -
+kubectl apply -k infra/monitoring            # everything except ceph-mgr
+kubectl apply -k infra/monitoring/ceph-mgr   # the Ceph MGR Service + Endpoints
 ```
+
+ceph-mgr has its own kustomization because this one's `commonLabels` would
+add a selector to its Service, and Kubernetes would then replace the
+hand-written Endpoints (the Proxmox hosts) with matching pods. Its Service is
+pinned to `SingleStack`/IPv4: a headless Service without a selector defaults
+to `RequireDualStack`, which this IPv4-only cluster rejects on every update.
 
 After a `prometheus-config` change, reload: `kubectl -n monitoring exec deploy/prometheus -- wget -qO- --post-data='' http://localhost:9090/-/reload`
 
