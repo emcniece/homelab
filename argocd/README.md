@@ -237,8 +237,19 @@ the Application or the values file, and merge.
 
 **Ceph StorageClasses use `reclaimPolicy: Retain`** (2026-12-11). Deleting a
 PVC leaves its PV `Released` and the Ceph image or subvolume in place. To free
-the space, delete the PV, then the RBD image or CephFS subvolume it names in
-`spec.csi.volumeHandle`/`volumeAttributes`. `reclaimPolicy` can't be changed on
+the space once you're sure, switch that PV back to `Delete` and ceph-csi
+removes the PV, the image or subvolume, and its journal entries (tested
+2026-12-11):
+
+```sh
+kubectl get pv | grep Released
+kubectl patch pv <pv-name> -p '{"spec":{"persistentVolumeReclaimPolicy":"Delete"}}'
+```
+
+Don't delete the PV and then `rbd rm` the image by hand: that leaves stale
+entries in ceph-csi's journal (`csi.volumes.default`). To restore instead,
+bind a new PVC to the Released PV (clear `spec.claimRef`, set the PVC's
+`volumeName`). `reclaimPolicy` can't be changed on
 an existing StorageClass: delete the StorageClass and let Argo CD recreate it
 (PVs and PVCs that already exist are not affected).
 
