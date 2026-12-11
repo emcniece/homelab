@@ -5,46 +5,6 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: infra-cert-manager
-  namespace: argocd
-  annotations:
-    argocd.argoproj.io/sync-wave: '-3'
-spec:
-  project: homelab-infra
-  source:
-    repoURL: https://github.com/emcniece/homelab.git
-    targetRevision: argocd-phase2
-    path: infra/cert-manager
-    directory:
-      include: cert-manager-core.yaml
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: cert-manager
-  ignoreDifferences:
-  - group: admissionregistration.k8s.io
-    kind: ValidatingWebhookConfiguration
-    jqPathExpressions:
-    - .webhooks[]?.clientConfig.caBundle
-  - group: admissionregistration.k8s.io
-    kind: MutatingWebhookConfiguration
-    jqPathExpressions:
-    - .webhooks[]?.clientConfig.caBundle
-  - group: apiextensions.k8s.io
-    kind: CustomResourceDefinition
-    jqPathExpressions:
-    - .spec.conversion.webhook.clientConfig.caBundle
-  - group: apiregistration.k8s.io
-    kind: APIService
-    jsonPointers:
-    - /spec/caBundle
-  syncPolicy:
-    syncOptions:
-    - RespectIgnoreDifferences=true
-    - ServerSideApply=true
----
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
   name: infra-metallb
   namespace: argocd
   annotations:
