@@ -33,10 +33,11 @@ locals {
 
   # Non-WordPress apps on a cached zone. Their session cookies aren't in the
   # bypass list above, so keep the rule off them entirely.
-  wordpress_cache_bypass_hosts = [
+  wordpress_cache_bypass_hosts = concat([
     "utensil.emc2.build",
     "stoat.emc2.build",
-  ]
+    "music.emc2.build",
+  ], [for h in keys(local.public_app_hosts) : "${h}.emc2.build"])
 
   wordpress_cache_expression = join(" and ", concat(
     [for h in local.wordpress_cache_bypass_hosts : "http.host ne \"${h}\""],
