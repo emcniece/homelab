@@ -18,3 +18,12 @@ kube-cloud-controller-manager-arg:
   - leader-elect-lease-duration=60s
   - leader-elect-renew-deadline=40s
   - leader-elect-retry-period=5s
+
+# Encrypt Secrets at rest in etcd (enabled 2026-12-11; default provider aescbc).
+# Enabled on the existing cluster with: k3s secrets-encrypt enable, restart all
+# servers, k3s secrets-encrypt rotate-keys, restart all servers. The key is in
+# /var/lib/rancher/k3s/server/cred/encryption-config.json and inside every etcd
+# snapshot (encrypted with the server token), so restoring a snapshot onto a new
+# host needs the server token (/var/lib/rancher/k3s/server/token). Rotate keys
+# with rotate-keys and a restart of every server; never edit the file by hand.
+secrets-encryption: true
