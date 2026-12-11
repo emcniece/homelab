@@ -17,3 +17,9 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: media
+  # Adopted 2026-12-11 with no diff. These PVCs hold the media library:
+  # prune stays off, so removing one from the file never deletes it.
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true

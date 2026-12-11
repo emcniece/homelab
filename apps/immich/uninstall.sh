@@ -1,4 +1,9 @@
 #!/bin/bash
+# Retired 2026-12-11: Argo CD manages Immich (argocd/apps/immich.yaml).
+# Change apps/immich/values.yaml or the chart version there and merge to main.
+echo "Argo CD manages Immich now; see argocd/apps/immich.yaml. Not running." >&2
+exit 1
+
 
 # Uninstall Immich Helm chart
 helm ls --namespace immich
