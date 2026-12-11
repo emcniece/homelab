@@ -1,3 +1,6 @@
+# DNS-01 only (matches the cluster since before 2026-12): port 80 only answers
+# Cloudflare's IP ranges, so an HTTP-01 challenge from Let's Encrypt can't reach
+# Traefik. Managed by Argo CD (infra-traefik).
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
@@ -14,9 +17,6 @@ spec:
           apiTokenSecretRef:
             name: cloudflare-api-token
             key: api-token
-    - http01:
-        ingress:
-          class: traefik
 ---
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
@@ -34,6 +34,3 @@ spec:
           apiTokenSecretRef:
             name: cloudflare-api-token
             key: api-token
-    - http01:
-        ingress:
-          class: traefik

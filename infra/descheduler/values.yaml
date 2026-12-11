@@ -1,0 +1,68 @@
+# descheduler (chart 0.37.0), managed by Argo CD (argocd/apps/infra-cluster.yaml,
+# infra-descheduler). Rebalances the agent nodes by evicting pods from
+# over-requested nodes so the scheduler can place them on under-used ones.
+# Added 2026-12-11: after the Ceph-key drains, k3s-04 (24 CPUs) had 18 pods
+# and 25% of its CPU requested while k3s-06 (8 CPUs) had 80 pods and 100%.
+kind: CronJob
+# Every 3 hours at :25, off the 00:00/12:00 etcd snapshots.
+schedule: "25 */3 * * *"
+cmdOptions:
+  v: 3
+  # Don't rely on --dry-run: in v0.37 its cached client saw no pods on this
+  # cluster (every node 0% used, nothing to do). To preview, run a one-off Job
+  # with every namespace in evictableNamespaces.exclude: the node
+  # classification in the log is real and nothing can be evicted.
+
+deschedulerPolicy:
+  # Agents only: the control-plane nodes are tainted and can't take the pods.
+  nodeSelector: "!node-role.kubernetes.io/master"
+  # Most apps are single replicas with Ceph volumes and slow image pulls:
+  # every eviction is a few minutes of downtime, so go slowly.
+  maxNoOfPodsToEvictPerNode: 3
+  maxNoOfPodsToEvictPerNamespace: 2
+  maxNoOfPodsToEvictTotal: 6
+  profiles:
+    - name: balance
+      pluginConfig:
+        - name: DefaultEvictor
+          args:
+            # Only evict a pod if another node can actually take it.
+            nodeFit: true
+            podProtections:
+              # Pods with emptyDir are fine to move (scratch space).
+              defaultDisabled:
+                - PodsWithLocalStorage
+              # local-path volumes pin a pod to its node: evicting it would
+              # only restart it in place. Ceph and Proxmox volumes can move.
+              extraEnabled:
+                - PodsWithPVC
+              config:
+                PodsWithPVC:
+                  protectedStorageClasses:
+                    - name: local-path
+        - name: LowNodeUtilization
+          args:
+            # Underused: every resource below these (% of allocatable requests).
+            thresholds:
+              cpu: 35
+              memory: 35
+              pods: 35
+            # Overused: any resource above these. Pods move from overused
+            # nodes until they drop below, or the underused nodes reach them.
+            targetThresholds:
+              cpu: 70
+              memory: 70
+              pods: 70
+            evictableNamespaces:
+              exclude:
+                - kube-system
+                - argocd
+                - openbao          # Raft on local-path; quorum
+                - arc-systems
+                - arc-runners      # evicting a runner kills the CI job
+                - ceph-csi-rbd
+                - ceph-csi-cephfs
+      plugins:
+        balance:
+          enabled:
+            - LowNodeUtilization
