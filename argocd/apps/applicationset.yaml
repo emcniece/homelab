@@ -12,7 +12,7 @@
 #     *-transfer.yaml database-import-job.yaml would restore an old dump
 #                     over a live database
 #     values.yaml     Helm values, not a manifest
-#   Kustomize dirs (moneymaker, scrutiny) ignore exclude and use their own
+#   Kustomize dirs (scrutiny) ignore exclude and use their own
 #   resources: list.
 # - Replica counts are ignored, so `kubectl scale` (emby, plex at 0) sticks.
 #
@@ -88,7 +88,7 @@ spec:
     spec:
       source:
         repoURL: https://github.com/emcniece/homelab.git
-    {{- if not (has .path.basename (list "moneymaker" "scrutiny")) }}
+    {{- if not (has .path.basename (list "scrutiny")) }}
         directory:
           recurse: true
           exclude: "{*example*,*-job.yaml,*-transfer.yaml,values.yaml}"
@@ -98,7 +98,7 @@ spec:
           "createsleeprepeat" "deluge" "echoandflow" "emby" "emc2.build"
           "etherpad" "feishin" "glyphdex" "heimdall" "home-assistant"
           "homelable" "homepage" "homer" "indigo" "jellyfin"
-          "kamloopsdentalsociety" "lidarr" "media" "moneymaker" "navidrome" "ollama"
+          "kamloopsdentalsociety" "lidarr" "media" "navidrome" "ollama"
           "open-terminal" "open-webui" "organizr-v2" "outline" "planka"
           "playwright-mcp" "pocket-id" "prowlarr" "radarr" "sabnzbd"
           "scrutiny" "searxng" "slskd" "sonarr" "stegastamp" "stoat" "tdarr" "wolf") }}

@@ -1,0 +1,107 @@
+# moneymaker deploys from its own repo (github.com/emcniece/moneymaker, k8s/),
+# not from apps/ here. Moved 2026-12-11; that repo is the source of truth for
+# its manifests. What stays in this repo: this file, the GitHub runners
+# (infra/actions-runner-controller), the SMS webhook tunnel's Terraform
+# (infra/cloudflare/sms-webhook.tf), the Grafana dashboards
+# (infra/monitoring/dashboards/moneymaker) and the image updater config
+# (infra/argocd-image-updater/imageupdater-moneymaker.yaml).
+#
+# Three objects:
+# - AppProject moneymaker: only that repo, only the moneymaker namespace, and
+#   no cluster-scoped kinds but the Namespace itself. A change merged in the
+#   app repo can't reach anything else in the cluster.
+# - ExternalSecret repo-moneymaker: the repo is private. Argo reads it with a
+#   read-only GitHub deploy key, kept in OpenBao at homelab/argocd/repo-moneymaker
+#   (key sshPrivateKey).
+# - ApplicationSet moneymaker: generates the one Application. It's an
+#   ApplicationSet rather than a plain Application so it can ignore
+#   .spec.source.kustomize, where Argo CD Image Updater writes the engine
+#   image digest. A plain Application here would be reset by the root app.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: moneymaker
+  namespace: argocd
+spec:
+  description: moneymaker, deployed from its own repo
+  sourceRepos:
+    - git@github.com:emcniece/moneymaker.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: moneymaker
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: repo-moneymaker
+  namespace: argocd
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: repo-moneymaker
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      metadata:
+        labels:
+          argocd.argoproj.io/secret-type: repository
+      data:
+        type: git
+        project: moneymaker
+        url: git@github.com:emcniece/moneymaker.git
+        sshPrivateKey: "{{ .sshPrivateKey }}"
+  data:
+    - secretKey: sshPrivateKey
+      remoteRef:
+        key: argocd/repo-moneymaker
+        property: sshPrivateKey
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: moneymaker
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    # Deleting this ApplicationSet or the Application leaves the workloads.
+    preserveResourcesOnDeletion: true
+  # Argo CD Image Updater writes the engine digest here; keep it.
+  ignoreApplicationDifferences:
+    - jqPathExpressions:
+        - .spec.source.kustomize
+  generators:
+    - list:
+        elements:
+          - name: moneymaker
+  template:
+    metadata:
+      # Same name as when it lived in apps/, so Argo's tracking annotations
+      # (moneymaker:<group>/<kind>:...) still match and nothing is re-created.
+      name: "{{ .name }}"
+    spec:
+      project: moneymaker
+      source:
+        repoURL: git@github.com:emcniece/moneymaker.git
+        targetRevision: main
+        path: k8s
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: moneymaker
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          jsonPointers: [/spec/replicas]
+      syncPolicy:
+        automated:
+          prune: false
+          selfHeal: true
+        syncOptions:
+          - RespectIgnoreDifferences=true

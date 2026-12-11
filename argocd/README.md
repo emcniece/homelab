@@ -13,6 +13,7 @@ argocd/
   apps/applicationset.yaml   one Application per apps/<dir>
   apps/immich.yaml           Immich: Helm chart + apps/immich manifests
   apps/shared.yaml           apps/shared-pvcs.yaml
+  apps/moneymaker.yaml       moneymaker, deployed from its own repo (see below)
   apps/infra-project.yaml    AppProject homelab-infra (cluster-scoped kinds allowed)
   apps/infra-*.yaml          one Application per infra/ component (Phase 2)
 ```
@@ -114,6 +115,59 @@ Already retired (PR #20): `deploy.yaml`, `ci/gh_actions/` and the repo
 secrets are gone. `wordpress-image.yaml` stays: CI builds images, Argo deploys
 manifests.
 
+## Apps deployed from their own repos
+
+`moneymaker` moved out of `apps/` on 2026-12-11. Its manifests live in
+`k8s/` of github.com/emcniece/moneymaker (private), and `apps/moneymaker.yaml`
+deploys them:
+
+- **AppProject `moneymaker`:** that repo only, the `moneymaker` namespace
+  only, and no cluster-scoped kinds but `Namespace`. A merge in the app repo
+  can't touch anything else.
+- **Repo access:** a read-only GitHub deploy key. The private key is in
+  OpenBao at `homelab/argocd/repo-moneymaker` (key `sshPrivateKey`), and the
+  ExternalSecret `repo-moneymaker` turns it into an Argo repository Secret
+  scoped to the project.
+- **ApplicationSet `moneymaker`** (one list element) generates the
+  Application, with the same name as before, so Argo's tracking annotations
+  still matched and nothing was re-created at the move.
+
+Cluster-side pieces stay here: the runners (`infra/actions-runner-controller`),
+the SMS webhook tunnel's Terraform (`infra/cloudflare/sms-webhook.tf`), the
+Grafana dashboards (`infra/monitoring/dashboards/moneymaker`) and
+`infra/argocd-image-updater/imageupdater-moneymaker.yaml`.
+
+To add another repo the same way, copy `apps/moneymaker.yaml`: new deploy key
+(`gh repo deploy-key add --repo <repo> <key>.pub`, read-only), the private key in OpenBao, and
+a project limited to the app's namespace.
+
+## Image deploys: Argo CD Image Updater
+
+Argo deploys manifests from git, but some apps run a moving tag (`:latest`)
+that CI pushes on every merge. Their deploy used to be a GitHub Actions job
+running `kubectl rollout restart` with a long-lived ServiceAccount token.
+Argo CD Image Updater (`infra/argocd-image-updater/`) replaces that from
+inside the cluster:
+
+1. Every 2 minutes it reads the digest behind each tracked tag (GHCR
+   credentials: `ghcr-pull` in `argocd`, from OpenBao).
+2. When it changes, it writes `image@sha256:...` into the Application's
+   `spec.source.kustomize.images` (write-back `argocd`: nothing is committed).
+3. Argo auto-syncs, and every workload using that image rolls.
+
+What it tracks is one `ImageUpdater` resource per app,
+`infra/argocd-image-updater/imageupdater-<app>.yaml`. Currently: `moneymaker`
+(the engine image only, not OpenD). The app must be a Kustomize dir, and
+whatever owns the Application must leave `.spec.source.kustomize` alone, or
+it reverts the digest. For an ApplicationSet that's
+`ignoreApplicationDifferences` (see `apps/moneymaker.yaml`). A plain
+Application in `apps/` doesn't work, because the root app would reset it.
+
+The pinned digest lives in the Application, not git. If the Application is
+recreated, pods fall back to the tag until the next check re-pins it.
+Status: `kubectl -n argocd get imageupdater` and
+`kubectl -n argocd logs deploy/argocd-image-updater-controller`.
+
 ## Phase 2: infra/ (adopted 2026-12-11)
 
 Each `infra/` component has an Application in `apps/infra-*.yaml`, project
@@ -133,6 +187,7 @@ regenerate). Self-heal on, prune off, same as the apps.
 | `infra-proxmox-csi`, `infra-tailscale`, `infra-monitoring`, `infra-monitoring-ceph-mgr` | the kustomizations |
 | `infra-arc` | gha-runner-scale-set-controller 0.14.2 + `controller-values.yaml`, and the manifests in `infra/actions-runner-controller` |
 | `arc-<name>-runners` | gha-runner-scale-set 0.14.2 + `runner-values-<name>.yaml` (trailwave-e2e: trailwave's file, then the e2e one) |
+| `infra-argocd-image-updater` | argocd-image-updater chart 1.5.1 + `values.yaml`, and the manifests in `infra/argocd-image-updater` (added 2026-12-11; see "Image deploys" below) |
 
 **Helm releases:** Argo CD renders the charts with the same release names, so
 it adopted the objects Helm created. The Helm release records (`helm list`) are

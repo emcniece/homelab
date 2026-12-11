@@ -1,0 +1,41 @@
+# Helm values for argo/argocd-image-updater, deployed by the
+# infra-argocd-image-updater Application (argocd/tools/gen-infra-apps.py).
+#
+# Image Updater watches registries for new image digests and writes them into
+# Argo Applications as Kustomize image overrides; Argo then rolls the pods.
+# It replaces CI deploy jobs that ran `kubectl rollout restart` from GitHub
+# Actions. What it tracks is defined by ImageUpdater resources in this
+# directory (imageupdater-*.yaml).
+
+config:
+  # How often to check registries. 2m is the upstream default; stated here so
+  # "how long until my push deploys" has an answer in git.
+  interval: 2m
+  log.level: info
+  # Private GHCR images. The pull secret comes from OpenBao
+  # (externalsecret-ghcr-pull.yaml). Image Updater only reads Secrets in its
+  # own namespace, so it has its own copy rather than reading moneymaker's.
+  registries:
+    - name: GitHub Container Registry
+      api_url: https://ghcr.io
+      prefix: ghcr.io
+      ping: no
+      credentials: pullsecret:argocd/ghcr-pull
+      credsexpire: 1h
+
+# Same placement as Argo CD itself (argocd/install/values.yaml): keep it off
+# the control-plane nodes.
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: node-role.kubernetes.io/control-plane
+              operator: DoesNotExist
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
