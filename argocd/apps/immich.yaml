@@ -33,6 +33,10 @@ spec:
     - group: apps
       kind: Deployment
       jsonPointers: [/spec/replicas]
+  # Adopted 2026-12-11: no diff against the live release, no pod restarts.
   syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
     syncOptions:
       - RespectIgnoreDifferences=true
