@@ -32,4 +32,14 @@ bao policy write admin - <<'HCL'
 path "*" { capabilities = ["create", "read", "update", "patch", "delete", "list", "sudo"] }
 HCL
 
+# Raft snapshots (backup.yaml): read the snapshot endpoint, nothing else.
+bao policy write raft-snapshot - <<'HCL'
+path "sys/storage/raft/snapshot" { capabilities = ["read"] }
+HCL
+bao write auth/kubernetes/role/raft-snapshot \
+  bound_service_account_names=openbao-snapshot \
+  bound_service_account_namespaces=openbao \
+  policies=raft-snapshot \
+  ttl=10m
+
 echo "configured"
