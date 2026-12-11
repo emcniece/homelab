@@ -155,10 +155,10 @@ the Application or the values file, and merge.
   `infra/monitoring/ceph-mgr` with kubectl after changing them.
 
 **Exceptions:**
-- **`arc-trailwave-runners` is on manual sync.** Live has `minRunners: 2` and
-  lower CPU requests than `runner-values-trailwave.yaml` (deployed by hand on
-  2026-11-24). Decide which is right, update the file, then remove it from
-  `AUTO_EXCLUDE` in `tools/gen-infra-apps.py` and regenerate.
+- **`arc-trailwave-runners`:** the hand deploy of 2026-11-24 (`minRunners: 2`,
+  lower CPU requests) was replaced by `runner-values-trailwave.yaml` on
+  2026-12-11. To keep an app on manual sync, add it to `AUTO_EXCLUDE` in
+  `tools/gen-infra-apps.py` and regenerate.
 - **Runner `values-hash`:** the runner Applications ignore
   `actions.github.com/values-hash` and set `controllerServiceAccount`, because
   the chart's `lookup` of the controller is empty under `helm template`.

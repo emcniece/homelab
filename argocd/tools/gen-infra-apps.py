@@ -4,9 +4,8 @@ Usage: python3 argocd/tools/gen-infra-apps.py . main "$(python3 argocd/tools/gen
        --auto prints the default auto-sync list (every app except the AUTO_EXCLUDE ones).
 Edit the APPS table below, regenerate, commit the YAML."""
 import sys, yaml, os
-# Manual sync until someone decides: live trailwave runners (minRunners 2, lower
-# CPU requests) differ from runner-values-trailwave.yaml. See argocd/README.md.
-AUTO_EXCLUDE = {"arc-trailwave-runners"}
+# Apps to leave on manual sync (none at the moment).
+AUTO_EXCLUDE = set()
 AUTO_LIST = "--auto" in sys.argv
 if not AUTO_LIST:
     root, rev, auto = sys.argv[1], sys.argv[2], set(filter(None, sys.argv[3].split(",")))
