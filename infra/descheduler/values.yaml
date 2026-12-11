@@ -15,7 +15,10 @@ cmdOptions:
 
 deschedulerPolicy:
   # Agents only: the control-plane nodes are tainted and can't take the pods.
-  nodeSelector: "!node-role.kubernetes.io/master"
+  # Not the GPU node (gpu=true, k3s-07): it runs hot on purpose, and its GPU
+  # apps (ollama, jellyfin, minutes, wolf) must not be evicted. Excluded nodes
+  # are neither evicted from nor counted when classifying the others.
+  nodeSelector: "!node-role.kubernetes.io/master,gpu!=true"
   # Most apps are single replicas with Ceph volumes and slow image pulls:
   # every eviction is a few minutes of downtime, so go slowly.
   maxNoOfPodsToEvictPerNode: 3
