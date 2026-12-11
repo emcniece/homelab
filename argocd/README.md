@@ -125,7 +125,7 @@ regenerate). Self-heal on, prune off, same as the apps.
 | `infra-metallb`, `infra-kube-vip`, `infra-coredns`, `infra-cnpg-config` | the matching `infra/` dir |
 | `infra-descheduler` | descheduler chart 0.37.0 + `infra/descheduler/values.yaml` (added 2026-12-11; see the values file for the policy) |
 | `infra-device-plugins` | `infra/amd-gpu-device-plugin` + `infra/generic-device-plugin` |
-| `infra-traefik` | traefik chart 37.1.2 + `traefik-values.yaml`, and the top level of `infra/traefik` (not `cert-manager.yaml`, the values files or `legacy/`) |
+| `infra-traefik` | traefik chart 37.1.2 + `traefik-values.yaml`, and the top level of `infra/traefik` (not `cert-manager.yaml` or the values files) |
 | `infra-openbao` | openbao chart 0.30.8 + `values.yaml`, and `infra/openbao` |
 | `infra-external-secrets` | external-secrets chart 2.15.0 + `values.yaml`, and `infra/external-secrets` (recursive) |
 | `infra-ceph-csi-rbd`, `infra-ceph-csi-cephfs` | ceph-csi charts 3.15.0 + the values files |
@@ -166,11 +166,19 @@ the Application or the values file, and merge.
 **Fixed while adopting:**
 - The two ClusterIssuers were DNS-01 only live; git now matches. HTTP-01 can't
   work since port 80 only answers Cloudflare.
-- `infra/traefik/legacy/` holds four October 2025 files that never matched the
-  cluster (see its README). Syncing them would have added competing routes for
-  the WordPress sites.
+- Four October 2025 Traefik files that never matched the cluster were removed
+  (in git history before 2026-12-12 under `infra/traefik/legacy/`). Syncing
+  them would have added competing routes for the WordPress sites; their live
+  leftovers were deleted on 2026-12-11.
 - The ceph-csi values pin `CSIDriver.seLinuxMount: false` to match the live
   CSIDrivers.
+
+**Ceph StorageClasses use `reclaimPolicy: Retain`** (2026-12-11). Deleting a
+PVC leaves its PV `Released` and the Ceph image or subvolume in place. To free
+the space, delete the PV, then the RBD image or CephFS subvolume it names in
+`spec.csi.volumeHandle`/`volumeAttributes`. `reclaimPolicy` can't be changed on
+an existing StorageClass: delete the StorageClass and let Argo CD recreate it
+(PVs and PVCs that already exist are not affected).
 
 **Syncing by hand:** a sync started by patching `.operation` ignores the
 Application's `syncOptions` unless you repeat them in the operation (the CLI
