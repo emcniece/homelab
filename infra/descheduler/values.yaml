@@ -8,9 +8,10 @@ kind: CronJob
 schedule: "25 */3 * * *"
 cmdOptions:
   v: 3
-  # dry-run: log the evictions it would make, evict nothing. Remove once the
-  # logs look right (kubectl -n kube-system logs job/<latest descheduler job>).
-  dry-run: true
+  # Don't rely on --dry-run: in v0.37 its cached client saw no pods on this
+  # cluster (every node 0% used, nothing to do). To preview, run a one-off Job
+  # with every namespace in evictableNamespaces.exclude: the node
+  # classification in the log is real and nothing can be evicted.
 
 deschedulerPolicy:
   # Agents only: the control-plane nodes are tainted and can't take the pods.
