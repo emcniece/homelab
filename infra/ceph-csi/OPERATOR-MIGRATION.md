@@ -15,7 +15,7 @@ this cluster.
 
 | | Now |
 |---|---|
-| Drivers | Helm charts 3.18.2 (PR #42), rendered by Argo CD apps `infra-ceph-csi-rbd` / `infra-ceph-csi-cephfs` into namespaces `ceph-csi-rbd` / `ceph-csi-cephfs` |
+| Drivers | Helm charts 3.18.2 with the `-rocky9` image (PRs #42, #47), rendered by Argo CD apps `infra-ceph-csi-rbd` / `infra-ceph-csi-cephfs` into namespaces `ceph-csi-rbd` / `ceph-csi-cephfs` |
 | clusterID | `1ba546be-dc2f-48d2-b3dd-b232d0877403` (in both StorageClasses and every PV's `volumeAttributes`) |
 | Secrets | `ceph-csi-rbd/csi-rbd-secret`, `ceph-csi-cephfs/csi-cephfs-secret`, from OpenBao through the ExternalSecrets in `externalsecrets.yaml`. Every PV references them by namespace, and these fields are immutable. |
 | StorageClasses | `csi-rbd-sc`, `csi-cephfs-sc`, created by the charts. `reclaimPolicy` and `parameters` are immutable. |
@@ -34,8 +34,12 @@ this cluster.
   SELinux, so this has no effect here. The CSIDriver never needs to be deleted.
 - **Default images** match the 3.18.2 chart's sidecars exactly (provisioner 6.3.0,
   attacher 4.13.0, resizer 2.2.1, snapshotter 8.6.0, registrar 2.18.0). Only the plugin
-  differs (`cephcsi:v3.18.1`), so pin it to `v3.18.2` with an imageSet ConfigMap. Every
-  image is then already cached on the nodes, which keeps the cutover short.
+  differs (`cephcsi:v3.18.1`), so pin it to `v3.18.2-rocky9` with an imageSet ConfigMap.
+  Every image is then already cached on the nodes, which keeps the cutover short.
+- **CPU level:** the default cephcsi images from 3.18 on need x86-64-v3 (AVX2). The hosts
+  behind k3s-04, k3s-05 and k3s-06 (Xeon E5-2696 v2, X5650) don't have it, and the 3.18.2
+  rollout crash-looped on 2026-12-11 (reverted forward in PR #47). Always use the
+  `-rocky9` tag (x86-64-v2), and check that it exists for every future version.
 - **API:** v1.x serves only `csi.ceph.io/v1`. The `v1alpha1` CRDs and CRs from v0.2.0
   can't be upgraded in place; delete them and create new ones.
 - **ClientProfile name = clusterID.** The new ClientProfile must be named
@@ -62,7 +66,7 @@ with old images and the wrong clusterID (`storage`).
 
 1. Vendor `deploy/all-in-one/install.yaml` from tag v1.1.0 into `infra/ceph-csi-operator/`.
 2. Add `infra/ceph-csi-operator/config.yaml`:
-   - `ConfigMap ceph-csi-images` with `plugin: quay.io/cephcsi/cephcsi:v3.18.2`. Sidecars are
+   - `ConfigMap ceph-csi-images` with `plugin: quay.io/cephcsi/cephcsi:v3.18.2-rocky9`. Sidecars are
      the same as the defaults; list them anyway so an operator upgrade can't change them silently.
    - `OperatorConfig` with `driverSpecDefaults.imageSet.name: ceph-csi-images`.
    - `CephConnection ceph-connection`: monitors 192.168.10.3/4/6:6789.
