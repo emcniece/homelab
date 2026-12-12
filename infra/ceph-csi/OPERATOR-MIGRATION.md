@@ -1,6 +1,6 @@
 # ceph-csi: Helm charts to the Ceph-CSI Operator
 
-Status: **plan**, written 2026-12-11. Nothing in this file has been done yet.
+Status: **done** 2026-12-12 (PRs #44, #49, #50, #51). The cutover window was 38 seconds; verification is below the plan. Remove the safety snapshots after a day (step 11).
 
 The ceph-csi Helm charts are deprecated in 3.18 and removed in 3.19 (ceph/ceph-csi#6512).
 This plan moves the two drivers (`rbd.csi.ceph.com`, `cephfs.csi.ceph.com`) to
@@ -178,3 +178,22 @@ Snapshots that existed before this one are left alone. One is known:
 
 - Argo CD docs and `argocd/README.md`: the ceph-csi row moves to the operator.
 - Upgrades: change `install.yaml` (operator) and `ceph-csi-images` (driver) one minor at a time, as before.
+
+## Result (2026-12-12)
+
+- **Window:** 38 s, from deleting the Helm workloads to the operator's 4/4 nodeplugins and
+  3/3 controllers per driver being Ready. No pod was stuck.
+- **Pods:** all on `cephcsi:v3.18.2-rocky9` plus the pinned sidecars, with no restarts.
+  The CSIDrivers were adopted in place: `seLinuxMount: true` and the ownerref annotation set.
+- **Tests that passed:**
+  - New RBD and CephFS volumes provisioned, mounted and written on k3s-05 (Xeon X5650) and k3s-07.
+  - Online expansion from 1Gi to 2Gi on both drivers.
+  - Patch-to-Delete removed the PVs and their Ceph data.
+  - heimdall restarted onto k3s-04 with its existing CephFS volume.
+  - scrutiny-web moved k3s-06 to k3s-04 with its existing RBD volume (detach and attach went through the new driver).
+  - Jellyfin was untouched.
+- **Difference from the charts:** the operator passes topology domain labels to the RBD
+  nodeplugin only, not to CephFS. No Ceph PV has node affinity, so nothing uses them.
+- **Cleanup:**
+  - Removed: the Helm release secrets, the chart ServiceAccounts, Roles, ClusterRoles and bindings, and the metrics Services.
+  - Kept: the namespaces, client secrets and ExternalSecrets (the PVs need them), and the old ConfigMaps (rollback reference; delete them with the snapshots).

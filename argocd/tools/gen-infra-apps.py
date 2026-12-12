@@ -4,9 +4,8 @@ Usage: python3 argocd/tools/gen-infra-apps.py . main "$(python3 argocd/tools/gen
        --auto prints the default auto-sync list (every app except the AUTO_EXCLUDE ones).
 Edit the APPS table below, regenerate, commit the YAML."""
 import sys, yaml, os
-# Apps to leave on manual sync. infra-ceph-csi-operator: until the cutover in
-# infra/ceph-csi/OPERATOR-MIGRATION.md (phase 2) is done.
-AUTO_EXCLUDE = {"infra-ceph-csi-operator"}
+# Apps to leave on manual sync (none at the moment).
+AUTO_EXCLUDE = set()
 AUTO_LIST = "--auto" in sys.argv
 if not AUTO_LIST:
     root, rev, auto = sys.argv[1], sys.argv[2], set(filter(None, sys.argv[3].split(",")))
