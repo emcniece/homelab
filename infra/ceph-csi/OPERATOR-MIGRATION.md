@@ -38,7 +38,7 @@ this cluster.
   Every image is then already cached on the nodes, which keeps the cutover short.
 - **CPU level:** the default cephcsi images from 3.18 on need x86-64-v3 (AVX2). The hosts
   behind k3s-04, k3s-05 and k3s-06 (Xeon E5-2696 v2, X5650) don't have it, and the 3.18.2
-  rollout crash-looped on 2026-12-11 (reverted forward in PR #47). Always use the
+  rollout crash-looped on 2026-12-11 (fixed in PR #47). Always use the
   `-rocky9` tag (x86-64-v2), and check that it exists for every future version.
 - **API:** v1.x serves only `csi.ceph.io/v1`. The `v1alpha1` CRDs and CRs from v0.2.0
   can't be upgraded in place; delete them and create new ones.
