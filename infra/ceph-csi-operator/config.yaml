@@ -12,7 +12,8 @@ metadata:
   name: ceph-csi-images
   namespace: ceph-csi-operator-system
 data:
-  plugin: quay.io/cephcsi/cephcsi:v3.18.2
+  # -rocky9: the default image needs x86-64-v3 (AVX2), which k3s-04..06's hosts lack.
+  plugin: quay.io/cephcsi/cephcsi:v3.18.2-rocky9
   provisioner: registry.k8s.io/sig-storage/csi-provisioner:v6.3.0
   attacher: registry.k8s.io/sig-storage/csi-attacher:v4.13.0
   resizer: registry.k8s.io/sig-storage/csi-resizer:v2.2.1
