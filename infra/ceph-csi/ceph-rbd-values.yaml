@@ -33,3 +33,14 @@ secret:
 # but it isn't worth finding out on every Ceph mount.
 CSIDriver:
   seLinuxMount: false
+
+# The default cephcsi image (3.18+, CentOS Stream 10 base) needs x86-64-v3 (AVX2)
+# and dies with "Fatal glibc error: CPU does not support x86-64-v3" on the
+# Xeon X5650 / E5-2696 v2 hosts behind k3s-04..06 (they have no AVX2 at all, so
+# no Proxmox CPU type can fix it). The -rocky9 build needs only x86-64-v2.
+# This one value sets the image of every cephcsi container in the chart.
+# Keep the tag in step with the chart version in argocd/tools/gen-infra-apps.py.
+nodeplugin:
+  plugin:
+    image:
+      tag: v3.18.2-rocky9
