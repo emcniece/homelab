@@ -83,6 +83,8 @@ retries.
 Before you start: PR #42 merged and healthy; no PVC Pending; no deploys in flight.
 
 1. **Quiet the cluster:** `kubectl -n kube-system patch cronjob descheduler -p '{"spec":{"suspend":true}}'`.
+   Then take the safety snapshots (see **Safety snapshots** below) and check the counts
+   before going on.
 2. **Git (PR, merge it first, then do the rest by hand):**
    - Remove `infra-ceph-csi-rbd` and `infra-ceph-csi-cephfs` from the generator.
    - Add `infra/ceph-csi-operator/storageclasses.yaml` with both StorageClasses **byte-for-byte
@@ -116,11 +118,57 @@ Before you start: PR #42 merged and healthy; no PVC Pending; no deploys in fligh
    ServiceAccounts, Roles and ClusterRoles in/for `ceph-csi-rbd` and `ceph-csi-cephfs`.
    The namespaces stay for good because the PVs reference their secrets.
 10. Unsuspend the descheduler. Turn on auto-sync for `infra-ceph-csi-operator`.
+11. **Remove the safety snapshots** once everything has run cleanly for a day (see below).
 
 **Rollback (any step up to 8):** delete the two Driver CRs (remove the CSIDriver
 annotation first so the operator doesn't touch the CSIDrivers), then put the Helm
 apps back: `git revert` the cutover PR and sync. Argo recreates the chart DaemonSets and
 Deployments from 3.18.2. A rendered copy of both charts is kept outside the repo as a last resort.
+
+## Safety snapshots
+
+The plan never touches volume data: every Ceph PV is `Retain`, and the cutover only
+swaps the driver pods. The snapshots are insurance against a mistake nobody foresaw.
+Run these on pve1 after step 1, before any driver pod is deleted.
+
+```bash
+S=pre-operator-$(date +%Y%m%d)
+SUBVOLS=$(ceph fs subvolume ls cephfs csi --format json | python3 -c 'import sys,json; print(" ".join(d["name"] for d in json.load(sys.stdin)))')
+IMAGES=$(rbd ls cephpool1 | grep '^csi-vol-')
+
+# Take them (a few seconds each; copy-on-write, so almost no space at first)
+for i in $IMAGES;  do rbd snap create "cephpool1/$i@$S"; done
+for v in $SUBVOLS; do ceph fs subvolume snapshot create cephfs "$v" "$S" --group_name csi; done
+
+# Check: expect 35 and 59 (one per PV; compare with kubectl get pv)
+for i in $IMAGES;  do rbd snap ls "cephpool1/$i" | grep -c " $S "; done | paste -sd+ | bc
+for v in $SUBVOLS; do ceph fs subvolume snapshot ls cephfs "$v" csi | grep -c "\"$S\""; done | paste -sd+ | bc
+```
+
+- **Crash-consistent only:** each snapshot is what the disk held at that instant, like a
+  power cut. Databases (MySQL, MariaDB, CNPG Postgres) recover from that the same way they
+  recover from a crash. That's fine for a safety net; it's not a backup.
+- **Space:** nothing at first. Data that's overwritten or deleted while a snapshot exists
+  stays in Ceph until the snapshot is removed. At current write rates (about 1 MiB/s) a
+  day costs a few GiB at most; a big media delete would be held in full. The cluster has
+  101 TiB raw free.
+- **While they exist, don't free volumes:** don't patch Released PVs to `Delete`. ceph-csi
+  can't remove an RBD image or a CephFS subvolume cleanly while it has a snapshot.
+- **Restoring one volume:** stop the workload (scale to 0) first.
+  - RBD: `rbd snap rollback cephpool1/<image>@$S`. The image must not be mapped anywhere.
+  - CephFS: copy files back from the snapshot. It's visible read-only at
+    `<subvolume path>/.snap/_${S}_<id>/` on any CephFS mount, and
+    `ceph fs subvolume getpath cephfs <subvol> csi` gives the path. Or clone it into a
+    new subvolume: `ceph fs subvolume snapshot clone cephfs <subvol> $S <new> --group_name csi --target_group_name csi`.
+- **Remove them** (step 11), with the same `S`, `IMAGES` and `SUBVOLS`:
+
+```bash
+for i in $IMAGES;  do rbd snap rm "cephpool1/$i@$S"; done
+for v in $SUBVOLS; do ceph fs subvolume snapshot rm cephfs "$v" "$S" --group_name csi; done
+```
+
+Snapshots that existed before this one are left alone. One is known:
+`vm-109-disk-1@pre-k3s-upgrade-20261209`, a Proxmox VM disk from the k3s upgrade, not a CSI volume.
 
 ## Afterwards
 
