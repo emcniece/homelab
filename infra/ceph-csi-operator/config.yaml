@@ -1,0 +1,66 @@
+# Ceph-CSI Operator configuration (phase 1 of infra/ceph-csi/OPERATOR-MIGRATION.md).
+# No Driver CRs yet: with only these objects the operator deploys nothing.
+# install.yaml is upstream deploy/all-in-one/install.yaml from tag v1.1.0, unmodified.
+---
+# Images the drivers will run. Identical to the ceph-csi 3.18.2 Helm chart, so the
+# cutover pulls nothing. Sidecars match the operator's v1.1.0 defaults but are
+# listed anyway so an operator upgrade can't change them silently. Upgrade the
+# driver by changing "plugin" here, one minor version at a time.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ceph-csi-images
+  namespace: ceph-csi-operator-system
+data:
+  plugin: quay.io/cephcsi/cephcsi:v3.18.2
+  provisioner: registry.k8s.io/sig-storage/csi-provisioner:v6.3.0
+  attacher: registry.k8s.io/sig-storage/csi-attacher:v4.13.0
+  resizer: registry.k8s.io/sig-storage/csi-resizer:v2.2.1
+  snapshotter: registry.k8s.io/sig-storage/csi-snapshotter:v8.6.0
+  registrar: registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.0
+---
+# The operator reads the OperatorConfig with exactly this name.
+apiVersion: csi.ceph.io/v1
+kind: OperatorConfig
+metadata:
+  name: ceph-csi-operator-config
+  namespace: ceph-csi-operator-system
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  driverSpecDefaults:
+    imageSet:
+      name: ceph-csi-images
+    # As the Helm charts ran: kernel CephFS client, no CSI-Addons sidecar.
+    cephFsClientType: kernel
+    deployCsiAddons: false
+---
+apiVersion: csi.ceph.io/v1
+kind: CephConnection
+metadata:
+  name: ceph-connection
+  namespace: ceph-csi-operator-system
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  monitors:
+    - 192.168.10.3:6789 # pve1
+    - 192.168.10.4:6789 # pve2
+    - 192.168.10.6:6789 # pve4
+---
+# The name IS the clusterID: it must equal the clusterID in both StorageClasses
+# and in every existing PV's volumeAttributes (the Ceph fsid).
+apiVersion: csi.ceph.io/v1
+kind: ClientProfile
+metadata:
+  name: 1ba546be-dc2f-48d2-b3dd-b232d0877403
+  namespace: ceph-csi-operator-system
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  cephConnectionRef:
+    name: ceph-connection
+  cephFs:
+    subVolumeGroup: csi
+  rbd:
+    radosNamespace: ""
