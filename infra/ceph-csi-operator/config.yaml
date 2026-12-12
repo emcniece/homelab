@@ -63,5 +63,6 @@ spec:
     name: ceph-connection
   cephFs:
     subVolumeGroup: csi
-  rbd:
-    radosNamespace: ""
+  # Default (no RADOS namespace). Written as {} because the operator drops the
+  # empty radosNamespace when it updates the object, and Argo then shows drift.
+  rbd: {}
