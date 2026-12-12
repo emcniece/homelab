@@ -67,6 +67,14 @@ cd "$STAGE"
 # consistent copy while pmxcfs is writing to it.
 sqlite3 /var/lib/pve-cluster/config.db ".backup '$STAGE/pve-cluster-config.db'"
 
+# The same content as plain files, so a single VM/CT config or storage.cfg
+# restores with a normal `restore` or `catalog shell` instead of SQL. The
+# glob skips the top-level dotfiles (.members, .vmlist, .rrd, ...), which
+# pmxcfs generates on the fly. The DB above stays the authoritative copy for
+# a full-cluster restore.
+install -d -m 700 "$STAGE/etc-pve"
+cp -a /etc/pve/* "$STAGE/etc-pve/"
+
 run() { # run <outfile> <cmd...>: capture, never fail the backup
 	"${@:2}" >"$1" 2>&1 || echo "(exit $?)" >>"$1"
 }

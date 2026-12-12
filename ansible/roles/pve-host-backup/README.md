@@ -16,7 +16,7 @@ already backs those up.
 | `root.pxar` | `/root` |
 | `usr-local.pxar` | `/usr/local` (e.g. `ceph-osd-autoheal`) |
 | `var-lib-ceph.pxar` | `/var/lib/ceph`: MDS, MGR and bootstrap keyrings, monitor keyring. Leaves out the monitor store (a live copy can't be restored, and a rebuilt monitor resyncs) and the OSD tmpfs mounts (OSDs re-activate from their own disks) |
-| `state.pxar` | `pve-cluster-config.db` (a consistent copy of the cluster database behind `/etc/pve`), `pveversion -v`, package selections, `lsblk`/`blkid`/partition tables, `pvs`/`vgs`/`lvs`, `ceph-volume lvm list`, `ip addr`/routes, guest list, crontabs |
+| `state.pxar` | `pve-cluster-config.db` (a consistent copy of the cluster database behind `/etc/pve`), `etc-pve/` (the same content as plain files: VM/CT configs, `storage.cfg`, `priv/`), `pveversion -v`, package selections, `lsblk`/`blkid`/partition tables, `pvs`/`vgs`/`lvs`, `ceph-volume lvm list`, `ip addr`/routes, guest list, crontabs |
 
 That comes to about 15 MB per node, deduplicated by PBS. Retention:
 7 daily, 4 weekly, 6 monthly.
@@ -75,6 +75,43 @@ proxmox-backup-client restore $S etc.pxar  /root/restore-pve3/etc   --keyfile $K
 # or browse interactively:
 proxmox-backup-client catalog shell $S etc.pxar --keyfile $K
 ```
+
+### Restoring one VM or container config
+
+The `etc-pve/` folder in `state.pxar` is `/etc/pve` as plain files. Each
+node's guest configs are under `etc-pve/nodes/<node>/qemu-server/` (VMs) and
+`.../lxc/` (containers). Any node's backup includes every node's configs,
+because `/etc/pve` is cluster-wide.
+
+```sh
+proxmox-backup-client catalog shell $S state.pxar --keyfile $K
+#   cd etc-pve/nodes/pve3/qemu-server
+#   ls
+#   find 116.conf --select
+#   restore-selected /root/restore-pve3
+cp /root/restore-pve3/etc-pve/nodes/pve3/qemu-server/116.conf /etc/pve/nodes/pve3/qemu-server/116.conf
+```
+
+`/etc/pve` is live and cluster-wide: copy a file back only after checking
+it with `diff`, and only while that guest is stopped.
+
+### Why `/etc/pve` isn't in `etc.pxar`
+
+`/etc/pve` is a FUSE view of the cluster database, so a file-by-file read
+of it isn't a consistent snapshot. Instead the backup keeps a consistent
+database copy, plus the plain-file copy above for convenience.
+
+* **One dead node:** it rejoins the cluster, and `/etc/pve` comes back
+  from the other nodes.
+* **Every node lost:** on a fresh install, stop `pve-cluster`, put
+  `pve-cluster-config.db` back at `/var/lib/pve-cluster/config.db`, and
+  restore `/etc/corosync` from `etc.pxar`. Then start `pve-cluster`.
+* **Links from `/etc` into `/etc/pve`:** `/etc/ceph/ceph.conf` and
+  `/etc/cron.d/vzdump` restore as links pointing into `/etc/pve`. They
+  only work once `/etc/pve` is back.
+* **The encryption key is inside the backup:** `enc.key` is in `priv/`, so
+  a backup can't recover its own key. After a total loss, the only copy is
+  the one in the password manager.
 
 ### Rebuilding a dead node
 
