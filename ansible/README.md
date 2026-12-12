@@ -66,6 +66,16 @@ to act for real.
 ansible-playbook playbooks/proxmox/provision-ceph-autoheal.yml
 ```
 
+Nightly encrypted backups of each node's own config (`/etc`, `/root`,
+`/usr/local`, Ceph keyrings, the cluster database) go to PBS as
+`host/<hostname>`, on all four nodes including pve4. It needs a one-time
+token and encryption key setup first. See `roles/pve-host-backup/README.md`,
+which also covers restoring and rebuilding a node.
+
+```sh
+ansible-playbook playbooks/proxmox/provision-host-backup.yml
+```
+
 ### UDM Pro
 
 Installs the `/data/on_boot.d/` scripts that re-provision the cloudflared

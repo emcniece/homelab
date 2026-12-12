@@ -1,0 +1,15 @@
+- name: Nightly encrypted host config backups to PBS (every Proxmox node)
+  hosts: proxmox:pve_gpu
+  remote_user: root
+  gather_facts: no
+  vars_files:
+    # pushbullet_token for failure alerts. pve4 sits in [pve_gpu], not
+    # [proxmox], so it wouldn't pick up group_vars/proxmox on its own.
+    - ../../group_vars/proxmox/vault.yml
+  vars:
+    pushbullet_token: '{{ vault_pushbullet_token }}'
+
+  tasks:
+    - import_role:
+        name: pve-host-backup
+      tags: [host-backup]

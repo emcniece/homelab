@@ -1,0 +1,11 @@
+# Managed by https://github.com/emcniece/homelab (roles/pve-host-backup)
+[Unit]
+Description=Nightly Proxmox host config backup to PBS
+
+[Timer]
+OnCalendar={{ pve_host_backup_on_calendar }}
+RandomizedDelaySec={{ pve_host_backup_randomized_delay }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

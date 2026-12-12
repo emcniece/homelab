@@ -1,0 +1,12 @@
+# Managed by https://github.com/emcniece/homelab (roles/pve-host-backup)
+[Unit]
+Description=Encrypted backup of this Proxmox host's own config to PBS
+Wants=network-online.target pve-cluster.service
+After=network-online.target pve-cluster.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pve-host-backup
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1h
