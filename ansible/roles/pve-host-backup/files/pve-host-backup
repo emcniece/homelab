@@ -1,0 +1,117 @@
+#!/bin/bash
+# Managed by https://github.com/emcniece/homelab (roles/pve-host-backup)
+#
+# Nightly encrypted backup of this Proxmox host's own configuration to PBS,
+# as backup group host/<hostname>. VM and container disks are not included:
+# vzdump already backs those up. This is what a reinstalled node needs to
+# get its identity back: /etc (network, SSH host keys, apt, LVM metadata),
+# /root, /usr/local, Ceph daemon keyrings, the cluster database, and a
+# snapshot of disk/LVM/package state for reference.
+#
+# Restore: see roles/pve-host-backup/README.md.
+set -euo pipefail
+
+CONF=/etc/pve-host-backup/config.env
+# shellcheck source=/dev/null
+[ -r "$CONF" ] && . "$CONF"
+: "${PBS_SERVER:?} ${PBS_DATASTORE:?} ${PBS_AUTH_ID:?}"
+SECRETS=${SECRETS:-/etc/pve/priv/host-backup}
+PBS_STORAGE=${PBS_STORAGE:-pbs}
+STAGE=/var/backups/pve-host-backup
+HOST=$(hostname -s)
+
+log() { echo "pve-host-backup: $*"; }
+
+notify() {
+	[ -n "${PUSHBULLET_TOKEN:-}" ] || return 0
+	local body
+	body=$(python3 -c 'import json,sys; print(json.dumps({"type":"note","title":sys.argv[1],"body":sys.argv[2]}))' "$1" "$2")
+	curl -s -m 20 -o /dev/null -H "Access-Token: $PUSHBULLET_TOKEN" \
+		-H 'Content-Type: application/json' -d "$body" \
+		https://api.pushbullet.com/v2/pushes || true
+}
+
+on_error() {
+	local rc=$? line=$1
+	log "FAILED (exit $rc, line $line)"
+	notify "⚠️ pve-host-backup failed on $HOST" \
+		"Exit $rc at line $line. Check: journalctl -u pve-host-backup -n 100"
+	exit "$rc"
+}
+trap 'on_error $LINENO' ERR
+
+for f in token enc.key; do
+	[ -r "$SECRETS/$f" ] || { log "missing $SECRETS/$f"; false; }
+done
+
+# Pin the PBS certificate with the fingerprint Proxmox's own storage uses.
+if [ -z "${PBS_FINGERPRINT:-}" ]; then
+	PBS_FINGERPRINT=$(awk -v hdr="pbs: $PBS_STORAGE" '
+		$0 == hdr { f = 1; next }
+		f && /^[a-z]+: / { f = 0 }
+		f && $1 == "fingerprint" { print $2; exit }' /etc/pve/storage.cfg)
+fi
+[ -n "$PBS_FINGERPRINT" ] || { log "no fingerprint for storage '$PBS_STORAGE'"; false; }
+
+export PBS_REPOSITORY="${PBS_AUTH_ID}@${PBS_SERVER}:${PBS_DATASTORE}"
+export PBS_PASSWORD_FILE="$SECRETS/token"
+export PBS_FINGERPRINT
+
+# --- Stage: state that isn't plain files, captured as text --------------
+rm -rf "$STAGE"
+install -d -m 700 "$STAGE"
+cd "$STAGE"
+
+# Cluster database (what /etc/pve is built from). .backup gives a
+# consistent copy while pmxcfs is writing to it.
+sqlite3 /var/lib/pve-cluster/config.db ".backup '$STAGE/pve-cluster-config.db'"
+
+run() { # run <outfile> <cmd...>: capture, never fail the backup
+	"${@:2}" >"$1" 2>&1 || echo "(exit $?)" >>"$1"
+}
+run pveversion.txt pveversion -v
+run dpkg-selections.txt dpkg --get-selections
+run apt-manual.txt apt-mark showmanual
+run lsblk.txt lsblk -o NAME,SIZE,TYPE,FSTYPE,UUID,PARTUUID,MODEL,SERIAL,MOUNTPOINTS
+run blkid.txt blkid
+run lvm.txt bash -c 'pvs -a; echo; vgs; echo; lvs -a -o +devices'
+run ip.txt bash -c 'ip -d addr; echo; ip route; echo; ip -6 route'
+run cmdline.txt cat /proc/cmdline
+run guests.txt bash -c 'qm list; echo; pct list'
+# Physical disks only: mapped rbdN devices are VM disks, not host state.
+for d in $(lsblk -dno NAME -e 7,11 | grep -E '^(sd|nvme|vd|hd)'); do
+	sfdisk -d "/dev/$d" >"partitions-$d.sfdisk" 2>/dev/null || rm -f "partitions-$d.sfdisk"
+done
+if command -v ceph-volume >/dev/null; then
+	run ceph-volume.json ceph-volume lvm list --format json
+fi
+if command -v zpool >/dev/null; then
+	run zpool.txt zpool status
+fi
+if [ -d /var/spool/cron/crontabs ]; then
+	cp -a /var/spool/cron/crontabs "$STAGE/crontabs"
+fi
+
+# --- Back up ----------------------------------------------------------------
+# pxar doesn't cross filesystems, so /etc/pve (FUSE) and the OSD tmpfs
+# mounts under /var/lib/ceph/osd are skipped; the cluster DB above covers
+# /etc/pve. The mon store is excluded: a live copy isn't restorable, and a
+# rebuilt monitor resyncs from the others.
+archives=(etc.pxar:/etc root.pxar:/root usr-local.pxar:/usr/local state.pxar:"$STAGE")
+[ -d /var/lib/ceph ] && archives+=(var-lib-ceph.pxar:/var/lib/ceph)
+
+log "backing up ${#archives[@]} archives to $PBS_REPOSITORY as host/$HOST"
+proxmox-backup-client backup "${archives[@]}" \
+	--backup-type host --backup-id "$HOST" \
+	--keyfile "$SECRETS/enc.key" \
+	--exclude '/mon/*/store.db'
+
+proxmox-backup-client prune "host/$HOST" \
+	--keep-daily "${KEEP_DAILY:-7}" \
+	--keep-weekly "${KEEP_WEEKLY:-4}" \
+	--keep-monthly "${KEEP_MONTHLY:-6}" \
+	--quiet 1
+
+cd /
+rm -rf "$STAGE"
+log "done"

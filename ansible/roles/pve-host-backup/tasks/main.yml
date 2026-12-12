@@ -1,0 +1,59 @@
+---
+- name: Check the token and encryption key exist (replicated, so check once)
+  stat:
+    path: '{{ pve_host_backup_secrets_dir }}/{{ item }}'
+  loop: [token, enc.key]
+  register: pve_host_backup_secret_files
+  run_once: true
+
+- name: Fail if the one-time setup hasn't been done
+  fail:
+    msg: >-
+      {{ pve_host_backup_secrets_dir }}/{token,enc.key} missing. Run the
+      "One-time setup" in roles/pve-host-backup/README.md first.
+  when: pve_host_backup_secret_files.results | rejectattr('stat.exists') | list | length > 0
+  run_once: true
+
+- name: Ensure proxmox-backup-client and sqlite3 are installed
+  apt:
+    name: [proxmox-backup-client, sqlite3]
+    state: present
+
+- name: Config directory
+  file:
+    path: /etc/pve-host-backup
+    state: directory
+    mode: '0700'
+
+- name: Template config.env (holds the Pushbullet token, root-only)
+  template:
+    src: config.env.j2
+    dest: /etc/pve-host-backup/config.env
+    mode: '0600'
+
+- name: Install pve-host-backup script
+  copy:
+    src: pve-host-backup
+    dest: /usr/local/sbin/pve-host-backup
+    mode: '0755'
+
+- name: Install systemd units
+  template:
+    src: '{{ item }}.j2'
+    dest: '/etc/systemd/system/{{ item }}'
+    mode: '0644'
+  loop:
+    - pve-host-backup.service
+    - pve-host-backup.timer
+  notify:
+    - daemon-reload
+    - enable and restart pve-host-backup.timer
+
+- name: Flush handlers so the timer is live before the end of the play
+  meta: flush_handlers
+
+- name: Ensure the timer is enabled and running
+  systemd:
+    name: pve-host-backup.timer
+    enabled: true
+    state: started

@@ -1,0 +1,10 @@
+---
+- name: daemon-reload
+  systemd:
+    daemon_reload: true
+
+- name: enable and restart pve-host-backup.timer
+  systemd:
+    name: pve-host-backup.timer
+    enabled: true
+    state: restarted
