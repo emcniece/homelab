@@ -189,7 +189,7 @@ regenerate). Self-heal on, prune off, same as the apps.
 | `infra-traefik` | traefik chart 37.1.2 + `traefik-values.yaml`, and the top level of `infra/traefik` (not `cert-manager.yaml` or the values files) |
 | `infra-openbao` | openbao chart 0.30.8 + `values.yaml`, and `infra/openbao` |
 | `infra-external-secrets` | external-secrets chart 2.15.0 + `values.yaml`, and `infra/external-secrets` (recursive) |
-| `infra-ceph-csi-rbd`, `infra-ceph-csi-cephfs` | ceph-csi charts 3.17.2 + the values files. Upgrade one minor version at a time (upstream rule); the Helm charts are deprecated in 3.18 and removed in 3.19, so move to the Ceph-CSI Operator before then. |
+| `infra-ceph-csi-rbd`, `infra-ceph-csi-cephfs` | ceph-csi charts 3.18.2 + the values files. Upgrade one minor version at a time (upstream rule); the Helm charts are deprecated in 3.18 and removed in 3.19, so move to the Ceph-CSI Operator before then. |
 | `infra-ceph-csi` | `externalsecrets.yaml`, `ceph-osi-operator-resources.yaml` |
 | `infra-proxmox-csi`, `infra-tailscale`, `infra-monitoring`, `infra-monitoring-ceph-mgr` | the kustomizations |
 | `infra-arc` | gha-runner-scale-set-controller 0.14.2 + `controller-values.yaml`, and the manifests in `infra/actions-runner-controller` |
