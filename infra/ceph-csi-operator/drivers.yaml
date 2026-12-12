@@ -1,0 +1,36 @@
+# The two drivers, run by the Ceph-CSI Operator (phase 2 of
+# infra/ceph-csi/OPERATOR-MIGRATION.md). Images, kernel CephFS client and no
+# CSI-Addons come from OperatorConfig/ceph-csi-operator-config in config.yaml.
+#
+# The operator only touches a CSIDriver annotated
+#   csi.ceph.io/ownerref: {"Namespace":"ceph-csi-operator-system","Name":"<driver>"}
+# Until that annotation is added by hand at the cutover, these CRs are inert.
+---
+apiVersion: csi.ceph.io/v1
+kind: Driver
+metadata:
+  name: rbd.csi.ceph.com
+  namespace: ceph-csi-operator-system
+spec:
+  nodePlugin:
+    # Same domain labels as the Helm charts had.
+    topology:
+      domainLabels:
+        - topology.kubernetes.io/region
+        - topology.kubernetes.io/zone
+  controllerPlugin:
+    replicas: 3
+---
+apiVersion: csi.ceph.io/v1
+kind: Driver
+metadata:
+  name: cephfs.csi.ceph.com
+  namespace: ceph-csi-operator-system
+spec:
+  nodePlugin:
+    topology:
+      domainLabels:
+        - topology.kubernetes.io/region
+        - topology.kubernetes.io/zone
+  controllerPlugin:
+    replicas: 3
