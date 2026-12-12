@@ -11,6 +11,8 @@ git clone https://github.com/ceph/ceph-csi-operator.git
 
 Using this instead: https://github.com/ceph/ceph-csi-operator/blob/main/docs/quick-start.md
 
+> **2026-12:** this 2025 operator attempt (v0.2.0) never worked, because the Helm charts own the drivers. It was removed in the operator-migration Phase 0 (`ceph-osi-operator-resources.yaml` is in git history). The current plan is in [OPERATOR-MIGRATION.md](OPERATOR-MIGRATION.md).
+
 ```sh
 # Install:
 k create -f ./ceph-csi-operator/deploy/all-in-one/install.yaml
