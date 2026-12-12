@@ -1,16 +1,19 @@
 ---
-- name: Check the token and encryption key exist (replicated, so check once)
+- name: Check the PBS password and encryption key exist (replicated, so check once)
   stat:
-    path: '{{ pve_host_backup_secrets_dir }}/{{ item }}'
-  loop: [token, enc.key]
+    path: '{{ item }}'
+  loop:
+    - '{{ pve_host_backup_password_file }}'
+    - '{{ pve_host_backup_secrets_dir }}/enc.key'
   register: pve_host_backup_secret_files
   run_once: true
 
 - name: Fail if the one-time setup hasn't been done
   fail:
     msg: >-
-      {{ pve_host_backup_secrets_dir }}/{token,enc.key} missing. Run the
-      "One-time setup" in roles/pve-host-backup/README.md first.
+      {{ pve_host_backup_password_file }} or
+      {{ pve_host_backup_secrets_dir }}/enc.key missing. See "One-time setup"
+      in roles/pve-host-backup/README.md.
   when: pve_host_backup_secret_files.results | rejectattr('stat.exists') | list | length > 0
   run_once: true
 

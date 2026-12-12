@@ -32,32 +32,23 @@ That comes to about 15 MB per node, deduplicated by PBS. Retention:
 
 ## Secrets
 
-Both live in `/etc/pve/priv/host-backup/`. That directory is root-only and
-replicated to every node by the cluster filesystem, so any surviving node
-can read a dead node's backup.
+Both are under `/etc/pve/priv`, which is root-only and replicated to every
+node by the cluster filesystem, so any surviving node can read a dead
+node's backup.
 
 | File | What |
 |---|---|
-| `token` | Secret of PBS API token `backup@pbs!host-backup`. Its only permission is `DatastoreBackup` on `/datastore/ceph-backup`: create backups, and read or prune the ones it owns |
-| `enc.key` | Client-side encryption key (`proxmox-backup-client key create --kdf none`). **Without it the backups can't be read.** Keep a copy outside the cluster, in the password manager |
+| `/etc/pve/priv/storage/pbs.pw` | Password of `backup@pbs`, the account Proxmox's `pbs` storage (the vzdump job) already uses. Reused here, so there's nothing to create. Backups are owned by `backup@pbs`, like the VM backups |
+| `/etc/pve/priv/host-backup/enc.key` | Client-side encryption key (`proxmox-backup-client key create --kdf none`). **Without it the backups can't be read.** Keep a copy outside the cluster, in the password manager |
 
 ### One-time setup (done once for the whole cluster)
 
-Run on pve1, as root. PBS is container 110 on pve1.
+Create the encryption key on any node, as root:
 
 ```sh
-umask 077; D=/etc/pve/priv/host-backup; mkdir -p $D
-
-# PBS API token, written straight to the file (never printed)
-pct exec 110 -- proxmox-backup-manager user generate-token backup@pbs host-backup \
-    --comment "nightly Proxmox host config backups (pve-host-backup)" --output-format json \
-  | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["value"])' > $D/token
-pct exec 110 -- proxmox-backup-manager acl update /datastore/ceph-backup DatastoreBackup \
-    --auth-id 'backup@pbs!host-backup'
-
-# Encryption key
+umask 077; mkdir -p /etc/pve/priv/host-backup
 T=$(mktemp -d); proxmox-backup-client key create --kdf none $T/enc.key
-cp $T/enc.key $D/enc.key; shred -u $T/enc.key; rmdir $T
+cp $T/enc.key /etc/pve/priv/host-backup/enc.key; shred -u $T/enc.key; rmdir $T
 ```
 
 Then copy the contents of `/etc/pve/priv/host-backup/enc.key` into the
@@ -72,8 +63,8 @@ ansible-playbook playbooks/proxmox/provision-host-backup.yml
 From any node that is still in the cluster:
 
 ```sh
-export PBS_REPOSITORY='backup@pbs!host-backup@192.168.11.33:ceph-backup'
-export PBS_PASSWORD_FILE=/etc/pve/priv/host-backup/token
+export PBS_REPOSITORY='backup@pbs@192.168.11.33:ceph-backup'
+export PBS_PASSWORD_FILE=/etc/pve/priv/storage/pbs.pw
 export PBS_FINGERPRINT=$(awk '/^pbs: pbs/{f=1} f&&$1=="fingerprint"{print $2;exit}' /etc/pve/storage.cfg)
 K=/etc/pve/priv/host-backup/enc.key
 

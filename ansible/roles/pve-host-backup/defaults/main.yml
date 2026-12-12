@@ -2,13 +2,15 @@
 # Where the backups go. The repository is <auth-id>@<server>:<datastore>.
 pve_host_backup_pbs_server: 192.168.11.33
 pve_host_backup_pbs_datastore: ceph-backup
-pve_host_backup_pbs_auth_id: 'backup@pbs!host-backup'
+# Same account and password Proxmox's own `pbs` storage (vzdump) uses.
+pve_host_backup_pbs_auth_id: backup@pbs
+pve_host_backup_password_file: /etc/pve/priv/storage/pbs.pw
 # Proxmox storage entry whose `fingerprint` is reused to pin the PBS TLS cert.
 pve_host_backup_pbs_storage: pbs
 
-# Token secret and encryption key. /etc/pve/priv is root-only and replicated
-# to every cluster node, so any surviving node can decrypt a dead node's
-# backup. Created once by hand: see README.md "One-time setup".
+# Holds enc.key, the encryption key. /etc/pve/priv is root-only and
+# replicated to every cluster node, so any surviving node can decrypt a dead
+# node's backup. Created once by hand: see README.md "One-time setup".
 pve_host_backup_secrets_dir: /etc/pve/priv/host-backup
 
 # 01:30 lands after the 00:00 vzdump job and before PBS's 02:00 push to B2.

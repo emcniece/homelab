@@ -40,8 +40,9 @@ on_error() {
 }
 trap 'on_error $LINENO' ERR
 
-for f in token enc.key; do
-	[ -r "$SECRETS/$f" ] || { log "missing $SECRETS/$f"; false; }
+PBS_PASSWORD_FILE=${PBS_PASSWORD_FILE:-/etc/pve/priv/storage/pbs.pw}
+for f in "$PBS_PASSWORD_FILE" "$SECRETS/enc.key"; do
+	[ -r "$f" ] || { log "missing $f"; false; }
 done
 
 # Pin the PBS certificate with the fingerprint Proxmox's own storage uses.
@@ -54,7 +55,7 @@ fi
 [ -n "$PBS_FINGERPRINT" ] || { log "no fingerprint for storage '$PBS_STORAGE'"; false; }
 
 export PBS_REPOSITORY="${PBS_AUTH_ID}@${PBS_SERVER}:${PBS_DATASTORE}"
-export PBS_PASSWORD_FILE="$SECRETS/token"
+export PBS_PASSWORD_FILE
 export PBS_FINGERPRINT
 
 # --- Stage: state that isn't plain files, captured as text --------------
