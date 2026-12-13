@@ -81,6 +81,10 @@ cleanup() {
 	fi
 }
 trap cleanup EXIT
+# bash skips the EXIT trap on a fatal signal; exit instead so cleanup runs
+# (systemd's TimeoutStartSec sends SIGTERM).
+trap 'exit 143' TERM
+trap 'exit 130' INT
 
 # Private read-only ceph-fuse mount of the CSI subvolume group.
 mkdir -p "$FUSE_MNT"
