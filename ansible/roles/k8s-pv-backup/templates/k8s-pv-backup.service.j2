@@ -1,0 +1,15 @@
+# Managed by https://github.com/emcniece/homelab (roles/k8s-pv-backup)
+[Unit]
+Description=Back up Kubernetes Ceph volumes (RBD + CephFS) to PBS
+Wants=network-online.target pve-cluster.service
+After=network-online.target pve-cluster.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/k8s-pv-backup
+Nice=10
+IOSchedulingClass=idle
+# RBD images are read in full every night (~1h45 for 31 volumes on
+# 2026-12-13); a first CephFS run reads everything too. 6h was not enough
+# for the first full run.
+TimeoutStartSec=12h

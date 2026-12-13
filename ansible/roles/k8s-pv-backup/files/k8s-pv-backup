@@ -1,0 +1,208 @@
+#!/bin/bash
+# Managed by https://github.com/emcniece/homelab (roles/k8s-pv-backup)
+#
+# Nightly backup of the Kubernetes Ceph volumes (ceph-csi RBD images and
+# CephFS subvolumes) to PBS, from the Ceph side: no agent in the cluster.
+#
+# Each volume is snapshotted (atomic, crash-consistent), backed up from the
+# snapshot, then the snapshot is removed:
+#   CephFS -> data.pxar  (files, from <subvolume>/.snap/<snap>/<uuid>)
+#             read through a private read-only ceph-fuse mount: reading
+#             snapshots through the host's kernel CephFS mount hit a kernel
+#             client bug (ceph_fill_trace warning, then a hung mount) on
+#             2026-12-12.
+#   RBD    -> disk.img   (block image, mapped read-only from <image>@<snap>
+#             with rbd-nbd: librbd in userspace, so a stuck backup can't
+#             wedge the kernel RBD client that PBS's own disks use)
+# Backup group: host/pv-<namespace>-<pvc> in PBS namespace $PBS_NS,
+# named from the PVC metadata ceph-csi stores on every image/subvolume.
+#
+# Restore: see roles/k8s-pv-backup/README.md.
+set -uo pipefail
+
+CONF=/etc/k8s-pv-backup/config.env
+# shellcheck source=/dev/null
+[ -r "$CONF" ] && . "$CONF"
+: "${PBS_SERVER:?}" "${PBS_DATASTORE:?}" "${PBS_AUTH_ID:?}"
+PBS_NS=${PBS_NS:-k8s}
+PBS_STORAGE=${PBS_STORAGE:-pbs}
+PBS_PASSWORD_FILE=${PBS_PASSWORD_FILE:-/etc/pve/priv/storage/pbs.pw}
+KEYFILE=${KEYFILE:-/etc/pve/priv/host-backup/enc.key}
+RBD_POOL=${RBD_POOL:-cephpool1}
+CEPHFS=${CEPHFS:-cephfs}
+CEPHFS_GROUP=${CEPHFS_GROUP:-csi}
+CEPH_ID=${CEPH_ID:-admin}
+FUSE_MNT=/run/k8s-pv-backup/cephfs
+EXCLUDE=${EXCLUDE:-}          # space-separated <namespace>/<pvc> globs
+ONLY=${ONLY:-}                # optional: only these globs (testing)
+SNAP=k8s-pv-backup
+HOST=$(hostname -s)
+
+log() { echo "k8s-pv-backup: $*"; }
+
+notify() {
+	[ -n "${PUSHBULLET_TOKEN:-}" ] || return 0
+	local body
+	body=$(python3 -c 'import json,sys; print(json.dumps({"type":"note","title":sys.argv[1],"body":sys.argv[2]}))' "$1" "$2")
+	curl -s -m 20 -o /dev/null -H "Access-Token: $PUSHBULLET_TOKEN" \
+		-H 'Content-Type: application/json' -d "$body" \
+		https://api.pushbullet.com/v2/pushes || true
+}
+
+die() {
+	log "FATAL: $*"
+	notify "⚠️ k8s-pv-backup failed on $HOST" "$*"
+	exit 1
+}
+
+for f in "$PBS_PASSWORD_FILE" "$KEYFILE"; do
+	[ -r "$f" ] || die "missing $f"
+done
+if [ -z "${PBS_FINGERPRINT:-}" ]; then
+	PBS_FINGERPRINT=$(awk -v hdr="pbs: $PBS_STORAGE" '
+		$0 == hdr { f = 1; next }
+		f && /^[a-z]+: / { f = 0 }
+		f && $1 == "fingerprint" { print $2; exit }' /etc/pve/storage.cfg)
+fi
+[ -n "$PBS_FINGERPRINT" ] || die "no fingerprint for storage '$PBS_STORAGE'"
+export PBS_REPOSITORY="${PBS_AUTH_ID}@${PBS_SERVER}:${PBS_DATASTORE}"
+export PBS_PASSWORD_FILE PBS_FINGERPRINT
+
+
+# Namespace (ignore "already exists").
+proxmox-backup-client namespace create "$PBS_NS" >/dev/null 2>&1 || true
+
+# --- Cleanup of anything this run (or a crashed earlier run) left behind ---
+MAPPED=""
+cleanup() {
+	for dev in $MAPPED; do timeout 60 rbd-nbd unmap "$dev" >/dev/null 2>&1 || true; done
+	if findmnt -n "$FUSE_MNT" >/dev/null 2>&1; then
+		fusermount -u "$FUSE_MNT" 2>/dev/null || fusermount -uz "$FUSE_MNT" 2>/dev/null || true
+	fi
+}
+trap cleanup EXIT
+# bash skips the EXIT trap on a fatal signal; exit instead so cleanup runs
+# (systemd's TimeoutStartSec sends SIGTERM).
+trap 'exit 143' TERM
+trap 'exit 130' INT
+
+# Private read-only ceph-fuse mount of the CSI subvolume group.
+mkdir -p "$FUSE_MNT"
+findmnt -n "$FUSE_MNT" >/dev/null 2>&1 && { fusermount -uz "$FUSE_MNT" 2>/dev/null || true; }
+CSI_ROOT=$(ceph fs subvolumegroup getpath "$CEPHFS" "$CEPHFS_GROUP") || die "no subvolume group $CEPHFS_GROUP"
+timeout 60 ceph-fuse --id "$CEPH_ID" --client_fs "$CEPHFS" -r "$CSI_ROOT" "$FUSE_MNT" -o ro >/dev/null 2>&1 \
+	|| die "ceph-fuse mount of $CSI_ROOT failed"
+
+matches() { # matches <ns/pvc> <space-separated globs>
+	local key=$1 g
+	for g in $2; do
+		# shellcheck disable=SC2053
+		[[ $key == $g ]] && return 0
+	done
+	return 1
+}
+
+backup_id() { # pv-<ns>-<pvc>, PBS allows [A-Za-z0-9_.-]
+	echo "pv-$1-$2" | tr -c 'A-Za-z0-9_.\n-' '_'
+}
+
+prune() {
+	proxmox-backup-client prune "host/$1" --ns "$PBS_NS" \
+		--keep-daily "${KEEP_DAILY:-14}" \
+		--keep-weekly "${KEEP_WEEKLY:-8}" \
+		--keep-monthly "${KEEP_MONTHLY:-12}" \
+		--quiet 1
+}
+
+pbs_backup() { # pbs_backup <id> <archive-spec> [extra args]
+	local id=$1 spec=$2; shift 2
+	proxmox-backup-client backup "$spec" "$@" \
+		--ns "$PBS_NS" --backup-type host --backup-id "$id" \
+		--keyfile "$KEYFILE" --skip-lost-and-found true
+}
+
+# Inventory: "<kind> <name> <namespace> <pvc>" per volume, from ceph-csi metadata.
+inventory() {
+	python3 - "$RBD_POOL" "$CEPHFS" "$CEPHFS_GROUP" <<'EOF'
+import json, subprocess, sys
+pool, fs, group = sys.argv[1:4]
+def run(*a):
+    r = subprocess.run(a, capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+NS, PVC = "csi.storage.k8s.io/pvc/namespace", "csi.storage.k8s.io/pvc/name"
+for name in (run("rbd", "ls", pool) or "").split():
+    if not name.startswith("csi-vol-"):
+        continue
+    meta = {}
+    out = run("rbd", "image-meta", "list", f"{pool}/{name}", "--format", "json")
+    if out:
+        meta = json.loads(out)
+    print("rbd", name, meta.get(NS, "-"), meta.get(PVC, "-"))
+for sv in json.loads(run("ceph", "fs", "subvolume", "ls", fs, "--group_name", group, "-f", "json") or "[]"):
+    out = run("ceph", "fs", "subvolume", "metadata", "ls", fs, sv["name"], "--group_name", group, "-f", "json")
+    meta = json.loads(out) if out else {}
+    print("cephfs", sv["name"], meta.get(NS, "-"), meta.get(PVC, "-"))
+EOF
+}
+
+backup_rbd() { # backup_rbd <image> <id>
+	local img=$1 id=$2 dev rc
+	rbd snap ls "$RBD_POOL/$img" | grep -qw "$SNAP" && rbd snap rm "$RBD_POOL/$img@$SNAP" >/dev/null 2>&1
+	rbd snap create "$RBD_POOL/$img@$SNAP" >/dev/null 2>&1 || return 1
+	dev=$(timeout 120 rbd-nbd map --read-only "$RBD_POOL/$img@$SNAP") || { rbd snap rm "$RBD_POOL/$img@$SNAP" >/dev/null 2>&1; return 1; }
+	MAPPED="$MAPPED $dev"
+	pbs_backup "$id" "disk.img:$dev"
+	rc=$?
+	timeout 120 rbd-nbd unmap "$dev" && MAPPED=${MAPPED/ $dev/}
+	rbd snap rm "$RBD_POOL/$img@$SNAP" >/dev/null 2>&1
+	return $rc
+}
+
+backup_cephfs() { # backup_cephfs <subvolume> <id>
+	local sv=$1 id=$2 path dir rc
+	ceph fs subvolume snapshot rm "$CEPHFS" "$sv" "$SNAP" --group_name "$CEPHFS_GROUP" >/dev/null 2>&1
+	path=$(ceph fs subvolume getpath "$CEPHFS" "$sv" --group_name "$CEPHFS_GROUP") || return 1
+	ceph fs subvolume snapshot create "$CEPHFS" "$sv" "$SNAP" --group_name "$CEPHFS_GROUP" || return 1
+	# path is $CSI_ROOT/<subvolume>/<uuid>; the fuse mount is rooted at $CSI_ROOT.
+	dir="$FUSE_MNT/$sv/.snap/$SNAP/$(basename "$path")"
+	if [ -d "$dir" ]; then
+		# metadata mode: only re-read files whose metadata changed since
+		# the previous backup (split archive data.mpxar + data.ppxar).
+		pbs_backup "$id" "data.pxar:$dir" --change-detection-mode metadata
+		rc=$?
+	else
+		log "snapshot dir not found: $dir"
+		rc=1
+	fi
+	ceph fs subvolume snapshot rm "$CEPHFS" "$sv" "$SNAP" --group_name "$CEPHFS_GROUP" >/dev/null 2>&1
+	return $rc
+}
+
+ok=0 skipped=0 failed=()
+start=$(date +%s)
+while read -r kind name ns pvc; do
+	key="$ns/$pvc"
+	if [ "$ns" = "-" ]; then
+		log "skip $kind $name: no PVC metadata"
+		skipped=$((skipped + 1)); continue
+	fi
+	if matches "$key" "$EXCLUDE" || { [ -n "$ONLY" ] && ! matches "$key" "$ONLY"; }; then
+		skipped=$((skipped + 1)); continue
+	fi
+	id=$(backup_id "$ns" "$pvc")
+	log "$kind $key ($name) -> host/$id"
+	if "backup_$kind" "$name" "$id" >/tmp/k8s-pv-backup.last 2>&1; then
+		prune "$id" || log "prune failed for $id"
+		ok=$((ok + 1))
+	else
+		tail -5 /tmp/k8s-pv-backup.last | sed 's/^/    /'
+		failed+=("$key")
+	fi
+done < <(inventory)
+
+dur=$(( ($(date +%s) - start) / 60 ))
+log "done in ${dur}m: $ok backed up, $skipped skipped, ${#failed[@]} failed"
+if [ ${#failed[@]} -gt 0 ]; then
+	notify "⚠️ k8s-pv-backup: ${#failed[@]} volume(s) failed on $HOST" "${failed[*]}"
+	exit 1
+fi

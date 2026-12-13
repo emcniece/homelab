@@ -76,6 +76,16 @@ which also covers restoring and rebuilding a node.
 ansible-playbook playbooks/proxmox/provision-host-backup.yml
 ```
 
+Nightly encrypted backups of the Kubernetes Ceph volumes (RBD images and
+CephFS subvolumes) run on pve1 and go to PBS as `host/pv-<namespace>-<pvc>`
+in the `pve1-ssd-backup` datastore. It uses the host-backup encryption key.
+See `roles/k8s-pv-backup/README.md`, which covers exclusions and restores
+(`k8s-pv-restore`).
+
+```sh
+ansible-playbook playbooks/proxmox/provision-k8s-pv-backup.yml
+```
+
 ### UDM Pro
 
 Installs the `/data/on_boot.d/` scripts that re-provision the cloudflared

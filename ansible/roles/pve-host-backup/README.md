@@ -2,8 +2,9 @@
 
 A nightly, encrypted backup of each Proxmox node's **own configuration** to
 PBS, as backup group `host/<hostname>` in the `ceph-backup` datastore. PBS
-already pushes that datastore to Backblaze B2 at 02:00 and to `ssd-backup`
-hourly, so these backups get both copies without any extra job.
+already pushes that datastore to Backblaze B2 at 02:00 and copies it to
+`pve1-ssd-backup` hourly, so these backups get both copies without any extra
+job.
 
 VM and container disks are not included. The cluster-wide vzdump job
 already backs those up.
@@ -23,9 +24,10 @@ That comes to about 15 MB per node, deduplicated by PBS. Retention:
 
 ## Schedule and alerts
 
-* `pve-host-backup.timer` fires at 01:30, ±10 minutes. That's after the
-  00:00 vzdump job and before PBS's 02:00 push to B2.
-* `Persistent=true`: a node that was off at 01:30 catches up at boot.
+* `pve-host-backup.timer` fires at 22:45, ±10 minutes. That's after the
+  21:00 vzdump job and before GC of `ceph-backup` (23:00) and PBS's 02:00
+  push to B2.
+* `Persistent=true`: a node that was off at 22:45 catches up at boot.
 * A failure sends a Pushbullet push, using the same token as
   `ceph-osd-autoheal`. Logs: `journalctl -u pve-host-backup`.
 * Run one now: `systemctl start pve-host-backup`.

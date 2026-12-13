@@ -1,0 +1,70 @@
+---
+- name: Check the PBS password, encryption key and Ceph keyring
+  stat:
+    path: '{{ item }}'
+  loop:
+    - '{{ k8s_pv_backup_password_file }}'
+    - '{{ k8s_pv_backup_keyfile }}'
+    - /etc/ceph/ceph.client.admin.keyring
+  register: k8s_pv_backup_prereqs
+
+- name: Fail if a prerequisite is missing
+  fail:
+    msg: '{{ item.item }} missing. See roles/k8s-pv-backup/README.md.'
+  when: not item.stat.exists
+  loop: '{{ k8s_pv_backup_prereqs.results }}'
+  loop_control:
+    label: '{{ item.item }}'
+
+- name: Ensure proxmox-backup-client is installed
+  apt:
+    name: [proxmox-backup-client, ceph-fuse, rbd-nbd]
+    state: present
+
+- name: Load the nbd module now and at boot (rbd-nbd)
+  community.general.modprobe:
+    name: nbd
+    params: nbds_max=16
+    persistent: present
+
+- name: Config directory
+  file:
+    path: /etc/k8s-pv-backup
+    state: directory
+    mode: '0700'
+
+- name: Template config.env (holds the Pushbullet token, root-only)
+  template:
+    src: config.env.j2
+    dest: /etc/k8s-pv-backup/config.env
+    mode: '0600'
+
+- name: Install k8s-pv-backup and k8s-pv-restore scripts
+  copy:
+    src: '{{ item }}'
+    dest: '/usr/local/sbin/{{ item }}'
+    mode: '0755'
+  loop:
+    - k8s-pv-backup
+    - k8s-pv-restore
+
+- name: Install systemd units
+  template:
+    src: '{{ item }}.j2'
+    dest: '/etc/systemd/system/{{ item }}'
+    mode: '0644'
+  loop:
+    - k8s-pv-backup.service
+    - k8s-pv-backup.timer
+  notify:
+    - daemon-reload
+    - enable and restart k8s-pv-backup.timer
+
+- name: Flush handlers
+  meta: flush_handlers
+
+- name: Ensure the timer is enabled and running
+  systemd:
+    name: k8s-pv-backup.timer
+    enabled: true
+    state: started

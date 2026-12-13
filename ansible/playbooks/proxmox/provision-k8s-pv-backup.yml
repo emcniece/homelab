@@ -1,0 +1,15 @@
+- name: Nightly Kubernetes Ceph volume backups to PBS (runs on pve1 only)
+  # One node runs the job for the whole cluster. pve1 hosts PBS and mounts
+  # CephFS; it doesn't hold any OSDs, so the reads don't compete locally.
+  hosts: pve1
+  remote_user: root
+  gather_facts: no
+  vars_files:
+    - ../../group_vars/proxmox/vault.yml
+  vars:
+    pushbullet_token: '{{ vault_pushbullet_token }}'
+
+  tasks:
+    - import_role:
+        name: k8s-pv-backup
+      tags: [k8s-pv-backup]
