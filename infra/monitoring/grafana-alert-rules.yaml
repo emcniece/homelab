@@ -336,3 +336,36 @@ data:
               component: ceph
               alert_type: storage
             isPaused: false
+
+  # Slack contact point — webhook URL from env SLACK_WEBHOOK_URL
+  # (alertmanager-secrets/slack_api_url). Same #prometheus-alerts webhook
+  # as Prometheus Alertmanager.
+  contact-points.yaml: |
+    apiVersion: 1
+    contactPoints:
+      - orgId: 1
+        name: slack
+        receivers:
+          - uid: slack_prometheus_alerts
+            type: slack
+            disableResolveMessage: false
+            settings:
+              url: $SLACK_WEBHOOK_URL
+              recipient: '#prometheus-alerts'
+              title: |
+                {{ template "slack.default.title" . }}
+              text: |
+                {{ template "slack.default.text" . }}
+
+  # Route all Grafana-managed alerts (Ceph rules, etc.) to Slack.
+  notification-policies.yaml: |
+    apiVersion: 1
+    policies:
+      - orgId: 1
+        receiver: slack
+        group_by:
+          - grafana_folder
+          - alertname
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 4h

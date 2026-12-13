@@ -49,6 +49,13 @@ spec:
             # /trades JSON endpoint as a table.
             - name: GF_INSTALL_PLUGINS
               value: "yesoreyeram-infinity-datasource"
+            # Same Slack incoming webhook as Alertmanager (#prometheus-alerts).
+            # Interpolated into contact-points.yaml as $SLACK_WEBHOOK_URL.
+            - name: SLACK_WEBHOOK_URL
+              valueFrom:
+                secretKeyRef:
+                  name: alertmanager-secrets
+                  key: slack_api_url
           volumeMounts:
             - name: grafana-storage
               mountPath: /var/lib/grafana

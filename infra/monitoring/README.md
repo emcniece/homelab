@@ -100,7 +100,7 @@ kubectl -n monitoring exec deploy/alertmanager -- wget -qO- --header='Content-Ty
 
 Prometheus rules live in `prometheus-rules.yaml` (mounted at `/etc/prometheus-rules`). `volumes.yml` there alerts on any PVC over 90% full (critical over 97%), on track to fill within a day, or out of inodes. Test them with `tests/run.sh`, which runs `promtool test rules` against `tests/*.test.yml`.
 
-Grafana's own alert rules (`grafana-alert-rules.yaml`, Ceph) are separate and don't go through Alertmanager.
+Grafana's own alert rules (`grafana-alert-rules.yaml`, Ceph) are separate and don't go through Alertmanager. They use Grafana Unified Alerting instead: a provisioned Slack contact point (`slack` → `#prometheus-alerts`) and a default notification policy, both in the same ConfigMap. The webhook URL is injected as `SLACK_WEBHOOK_URL` from `alertmanager-secrets`.
 
 ### Applying changes here
 
@@ -373,15 +373,16 @@ To modify alert rules:
 
 #### Alert Notification Channels
 
-To receive alert notifications, configure notification channels in Grafana:
-1. Go to **Alerting** > **Contact points**
-2. Add notification channels (email, Slack, PagerDuty, etc.)
-3. Create notification policies to route alerts
+Grafana Slack is provisioned (not UI-managed):
 
-### Prometheus Alert Manager (Alternative)
+- **Contact point** `slack` → `#prometheus-alerts` (same webhook as Alertmanager)
+- **Notification policy** routes all Grafana alerts to that contact point
+- Webhook comes from `alertmanager-secrets` / OpenBao `monitoring/alertmanager-secrets`
 
-For more advanced alerting, consider deploying Prometheus AlertManager:
-- Supports complex routing rules
-- De-duplication and grouping
-- Silencing and inhibition
-- Multiple notification integrations
+After changing contact points or policies, restart Grafana so provisioning reloads:
+
+```sh
+kubectl -n monitoring rollout restart deployment/grafana
+```
+
+Check under **Alerting** > **Contact points** / **Notification policies**. Prometheus/Loki alerts still go through Alertmanager, not this path.
