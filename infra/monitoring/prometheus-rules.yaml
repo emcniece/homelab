@@ -119,3 +119,53 @@ data:
             annotations:
               title: No k8s-pv-backup snapshot metrics from PBS
               description: Prometheus has no host/pv-* last-backup timestamps. Either pbs-exporter is broken or the k8s namespace on pve1-ssd-backup is empty.
+
+  volumes.yml: |
+    groups:
+      - name: volumes
+        rules:
+          # kubelet reports usage for every mounted PVC. Both severities share
+          # one alert name, so Alertmanager's inhibit rule mutes the warning
+          # while the critical fires. moneymaker's opend-state sat at 100% for
+          # most of 2026-12-11 and 2026-12-13 unnoticed, and MooMoo logins
+          # failed until OpenD pruned its own logs.
+          - alert: PersistentVolumeFull
+            expr: max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes) > 0.90
+            for: 30m
+            labels:
+              severity: warning
+            annotations:
+              title: Volume {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is over 90% full
+              description: '{{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is {{ $value | humanizePercentage }} full. `kubectl -n {{ $labels.namespace }} get pvc {{ $labels.persistentvolumeclaim }}`'
+
+          - alert: PersistentVolumeFull
+            expr: max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes) > 0.97
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              title: Volume {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is full
+              description: '{{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is {{ $value | humanizePercentage }} full; writes to it are failing or about to. Free space or expand it: `kubectl -n {{ $labels.namespace }} get pvc {{ $labels.persistentvolumeclaim }}`'
+
+          # Catches a volume on track to fill within a day before it crosses
+          # 90%. The 50% floor keeps big, mostly empty volumes quiet.
+          - alert: PersistentVolumeFillingUp
+            expr: |
+              max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes) > 0.50
+              and
+              max by (namespace, persistentvolumeclaim) (predict_linear(kubelet_volume_stats_available_bytes[6h], 24 * 3600)) < 0
+            for: 1h
+            labels:
+              severity: warning
+            annotations:
+              title: Volume {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} will fill within a day
+              description: At the last 6 hours' rate, {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} runs out of space within 24 hours. Find what's writing to it.
+
+          - alert: PersistentVolumeInodesFull
+            expr: max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_inodes_used / kubelet_volume_stats_inodes) > 0.90
+            for: 30m
+            labels:
+              severity: warning
+            annotations:
+              title: Volume {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is out of inodes
+              description: '{{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} has used {{ $value | humanizePercentage }} of its inodes; new files will fail even with free space.'

@@ -98,7 +98,7 @@ kubectl -n monitoring exec deploy/alertmanager -- wget -qO- --header='Content-Ty
 
 ### Alert rules
 
-Prometheus rules live in `prometheus-rules.yaml` (mounted at `/etc/prometheus-rules`). Test them with `tests/run.sh`, which runs `promtool test rules` against `tests/*.test.yml`.
+Prometheus rules live in `prometheus-rules.yaml` (mounted at `/etc/prometheus-rules`). `volumes.yml` there alerts on any PVC over 90% full (critical over 97%), on track to fill within a day, or out of inodes. Test them with `tests/run.sh`, which runs `promtool test rules` against `tests/*.test.yml`.
 
 Grafana's own alert rules (`grafana-alert-rules.yaml`, Ceph) are separate and don't go through Alertmanager.
 
@@ -115,7 +115,7 @@ hand-written Endpoints (the Proxmox hosts) with matching pods. Its Service is
 pinned to `SingleStack`/IPv4: a headless Service without a selector defaults
 to `RequireDualStack`, which this IPv4-only cluster rejects on every update.
 
-After a `prometheus-config` change, reload: `kubectl -n monitoring exec deploy/prometheus -- wget -qO- --post-data='' http://localhost:9090/-/reload`
+After a `prometheus-config` or `prometheus-rules` change syncs, reload (there is no config reloader): `kubectl -n monitoring exec deploy/prometheus -- wget -qO- --post-data='' http://localhost:9090/-/reload`
 
 ## Access
 
