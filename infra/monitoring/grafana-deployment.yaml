@@ -42,8 +42,9 @@ spec:
               value: admin
             - name: GF_USERS_ALLOW_SIGN_UP
               value: "false"
+            # https so GeneratorURL / SilenceURL in Slack notifications are usable.
             - name: GF_SERVER_ROOT_URL
-              value: "http://grafana.lab.emc2.build"
+              value: "https://grafana.lab.emc2.build"
             # Auto-install the Infinity datasource on pod start so the
             # moneymaker trade-ledger panel can query the engine's
             # /trades JSON endpoint as a table.

@@ -337,6 +337,39 @@ data:
               alert_type: storage
             isPaused: false
 
+  # Notification templates for Slack (title/body + silence link).
+  # Grafana's silence form only accepts matcher/comment query params — not
+  # duration — so the link opens a pre-filled silence; set Duration to 24h
+  # before submit (UI default is 2h). See grafana/grafana#89671.
+  templates.yaml: |
+    apiVersion: 1
+    templates:
+      - orgId: 1
+        name: homelab.slack
+        template: |
+          {{ define "homelab.slack.title" -}}
+          [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }}{{ if .CommonLabels.severity }} ({{ .CommonLabels.severity }}){{ end }}
+          {{- end }}
+
+          {{ define "homelab.slack.text" -}}
+          {{ range .Alerts -}}
+          {{ if .Annotations.summary }}*{{ .Annotations.summary }}*{{ else }}*{{ .Labels.alertname }}*{{ end }}{{ if .Labels.severity }} `{{ .Labels.severity }}`{{ end }}
+          {{ if .Annotations.description }}{{ .Annotations.description }}
+          {{ end -}}
+          {{ if .ValueString }}Value: `{{ .ValueString }}`
+          {{ end -}}
+          {{ range .Labels.SortedPairs -}}
+          {{ if and (ne .Name "alertname") (ne .Name "grafana_folder") (not (match "^__" .Name)) -}}
+           • {{ .Name }}: `{{ .Value }}`
+          {{ end -}}
+          {{- end -}}
+          {{- if .Annotations.runbook_url }}<{{ .Annotations.runbook_url }}|Runbook> · {{ end -}}
+          {{- if .GeneratorURL }}<{{ .GeneratorURL }}|View in Grafana>{{ end -}}
+          {{- if eq .Status "firing" }} · <{{ .SilenceURL }}&comment=Silence%2024h%20from%20Slack|Silence — set duration to 24h>{{ end }}
+
+          {{ end -}}
+          {{- end }}
+
   # Slack contact point — webhook URL from env SLACK_WEBHOOK_URL
   # (alertmanager-secrets/slack_api_url). Same #prometheus-alerts webhook
   # as Prometheus Alertmanager.
@@ -352,10 +385,11 @@ data:
             settings:
               url: $SLACK_WEBHOOK_URL
               recipient: '#prometheus-alerts'
+              color: '{{ if eq .Status "firing" }}#D63232{{ else }}#36a64f{{ end }}'
               title: |
-                {{ template "slack.default.title" . }}
+                {{ template "homelab.slack.title" . }}
               text: |
-                {{ template "slack.default.text" . }}
+                {{ template "homelab.slack.text" . }}
 
   # Route all Grafana-managed alerts (Ceph rules, etc.) to Slack.
   notification-policies.yaml: |

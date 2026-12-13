@@ -377,9 +377,12 @@ Grafana Slack is provisioned (not UI-managed):
 
 - **Contact point** `slack` → `#prometheus-alerts` (same webhook as Alertmanager)
 - **Notification policy** routes all Grafana alerts to that contact point
+- **Templates** (`homelab.slack.*`) include summary, description, labels, value, runbook, View in Grafana, and a silence link
 - Webhook comes from `alertmanager-secrets` / OpenBao `monitoring/alertmanager-secrets`
 
-After changing contact points or policies, restart Grafana so provisioning reloads:
+The silence link opens Grafana’s create-silence form with matchers and a “24h from Slack” comment pre-filled. Grafana does not support a `duration` query param yet (defaults to 2h) — set **Duration** to `24h` before submit.
+
+After changing contact points, templates, or policies, restart Grafana so provisioning reloads:
 
 ```sh
 kubectl -n monitoring rollout restart deployment/grafana
