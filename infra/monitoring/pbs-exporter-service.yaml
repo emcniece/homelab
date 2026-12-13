@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: pbs-exporter
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: pbs-exporter
+    app.kubernetes.io/component: exporter
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "10019"
+spec:
+  type: ClusterIP
+  ports:
+    - name: metrics
+      port: 10019
+      targetPort: metrics
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: pbs-exporter
+    app.kubernetes.io/component: exporter

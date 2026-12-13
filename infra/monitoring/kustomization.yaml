@@ -27,6 +27,9 @@ resources:
   - kube-state-metrics-serviceaccount.yaml
   - kube-state-metrics-deployment.yaml
   - kube-state-metrics-service.yaml
+  - pbs-exporter-deployment.yaml
+  - pbs-exporter-service.yaml
+  - externalsecret-pbs-exporter.yaml
   # ceph-mgr's Service and Endpoints: ceph-mgr/ (kubectl apply -k infra/monitoring/ceph-mgr)
   - loki-configmap.yaml
   - loki-rules.yaml
@@ -60,6 +63,9 @@ configMapGenerator:
   - name: grafana-dashboards-belay
     files:
       - dashboards/belay/overview.json
+  - name: grafana-dashboards-pbs
+    files:
+      - dashboards/pbs/pbs-overview.json
 
 generatorOptions:
   # Pin the generated ConfigMap name (no hash suffix) so the Deployment's

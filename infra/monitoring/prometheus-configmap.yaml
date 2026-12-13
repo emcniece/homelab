@@ -141,6 +141,23 @@ data:
           - source_labels: [__meta_kubernetes_endpoint_address_target_name]
             target_label: instance
 
+      # Proxmox Backup Server (natrontech/pbs-exporter). Longer timeout: the
+      # exporter walks every snapshot group on each datastore.
+      - job_name: 'pbs-exporter'
+        scrape_interval: 60s
+        scrape_timeout: 55s
+        kubernetes_sd_configs:
+          - role: endpoints
+            namespaces:
+              names:
+                - monitoring
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_service_name]
+            action: keep
+            regex: pbs-exporter
+          - source_labels: [__meta_kubernetes_endpoint_address_target_name]
+            target_label: instance
+
       # Scrutiny — native Prometheus metrics at /api/metrics (enabled by
       # default, no auth). See apps/scrutiny/web-service.yaml.
       - job_name: 'scrutiny'

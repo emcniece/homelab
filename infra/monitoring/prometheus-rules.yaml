@@ -86,3 +86,36 @@ data:
             annotations:
               title: Belay is down
               description: No healthy belay-web pod has answered /api/metrics for 5 minutes. `kubectl -n belay get pods`
+
+  pbs.yml: |
+    groups:
+      - name: pbs
+        rules:
+          - alert: PbsExporterDown
+            expr: absent(up{job="pbs-exporter"} == 1) or pbs_up == 0
+            for: 15m
+            labels:
+              severity: warning
+            annotations:
+              title: PBS exporter cannot scrape Proxmox Backup Server
+              description: No metrics from pbs-exporter, or PBS itself reports down. Check the pbs-exporter pod and https://192.168.11.33:8007.
+
+          # k8s-pv-backup writes host/pv-* into datastore pve1-ssd-backup, ns k8s, nightly ~00:30.
+          # 36h covers a late/long run plus one missed night before paging.
+          - alert: K8sPvBackupStale
+            expr: max(time() - pbs_snapshot_vm_last_timestamp{datastore="pve1-ssd-backup",namespace="k8s",backup_type="host",vm_id=~"pv-.*"}) > 36 * 3600
+            for: 1h
+            labels:
+              severity: warning
+            annotations:
+              title: Kubernetes volume backups to PBS are stale
+              description: At least one host/pv-* group on pve1-ssd-backup/k8s is older than 36 hours. Check `journalctl -u k8s-pv-backup` on pve1.
+
+          - alert: K8sPvBackupMetricsMissing
+            expr: absent(pbs_snapshot_vm_last_timestamp{datastore="pve1-ssd-backup",namespace="k8s",backup_type="host",vm_id=~"pv-.*"})
+            for: 2h
+            labels:
+              severity: warning
+            annotations:
+              title: No k8s-pv-backup snapshot metrics from PBS
+              description: Prometheus has no host/pv-* last-backup timestamps. Either pbs-exporter is broken or the k8s namespace on pve1-ssd-backup is empty.

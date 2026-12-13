@@ -31,6 +31,12 @@ This directory contains Kubernetes manifests for a complete monitoring stack inc
 - **Service**: `kube-state-metrics-service.yaml` - Service for kube-state-metrics
 - **ServiceAccount**: `kube-state-metrics-serviceaccount.yaml` - RBAC for kube-state-metrics
 
+### Proxmox Backup Server
+- **Deployment / Service**: `pbs-exporter-*.yaml` — [natrontech/pbs-exporter](https://github.com/natrontech/pbs-exporter) scrapes PBS at `https://192.168.11.33:8007` (CT 110 on pve1).
+- **Secret**: `externalsecret-pbs-exporter.yaml` → OpenBao `homelab/monitoring/pbs-exporter` (`PBS_USERNAME`, `PBS_API_TOKEN_NAME`, `PBS_API_TOKEN`). PBS user `prometheus@pbs!exporter` has `DatastoreAudit` + `Audit` only.
+- **Dashboard**: Grafana folder **PBS** (`dashboards/pbs/pbs-overview.json`). Shows datastore fill and last `host/pv-*` backup age in namespace `k8s` (what `k8s-pv-backup` writes).
+- Live job progress is still only in `journalctl -u k8s-pv-backup` on pve1; PBS metrics are the finished snapshots.
+
 ### Ceph Manager Metrics
 - **Service**: `ceph-mgr/service.yaml` - Headless, selectorless, IPv4-only service for Ceph MGR metrics
 - **Endpoints**: `ceph-mgr/endpoints.yaml` - Direct endpoints to all three Proxmox hosts (pve1, pve2, pve3)

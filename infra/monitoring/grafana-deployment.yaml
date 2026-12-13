@@ -72,6 +72,8 @@ spec:
               mountPath: /var/lib/grafana/dashboards/belay
             - name: grafana-dashboards-minutes
               mountPath: /var/lib/grafana/dashboards/minutes
+            - name: grafana-dashboards-pbs
+              mountPath: /var/lib/grafana/dashboards/pbs
             - name: grafana-scrutiny-influxdb-token
               mountPath: /etc/secrets/scrutiny-influxdb
               readOnly: true
@@ -147,6 +149,9 @@ spec:
         - name: grafana-dashboards-minutes
           configMap:
             name: grafana-dashboards-minutes
+        - name: grafana-dashboards-pbs
+          configMap:
+            name: grafana-dashboards-pbs
         - name: grafana-scrutiny-influxdb-token
           secret:
             # Created out-of-band — see infra/monitoring/README.md.

@@ -83,3 +83,12 @@ data:
         allowUiUpdates: true
         options:
           path: /var/lib/grafana/dashboards/minutes
+      - name: 'pbs'
+        orgId: 1
+        folder: 'PBS'
+        type: file
+        disableDeletion: false
+        updateIntervalSeconds: 30
+        allowUiUpdates: true
+        options:
+          path: /var/lib/grafana/dashboards/pbs
