@@ -15,6 +15,7 @@ argocd/
   apps/shared.yaml           apps/shared-pvcs.yaml
   apps/moneymaker.yaml       moneymaker, deployed from its own repo (see below)
   apps/minutes.yaml          minutes, deployed from its own (public) repo, same pattern
+  apps/glyphdex-app.yaml     glyphdex chart, deployed from its own (private) repo
   apps/infra-project.yaml    AppProject homelab-infra (cluster-scoped kinds allowed)
   apps/infra-*.yaml          one Application per infra/ component (Phase 2)
 ```
@@ -144,6 +145,16 @@ github.com/LangfordOGSociety/minutes. The repo is public, so there is no deploy 
 `minutes` limits it to the `minutes`, `arc-runners` and `monitoring` namespaces. Images are not
 updated by Image Updater: that repo's CI commits the tags after waiting out any live meeting capture.
 
+`glyphdex` chart moved the same way on 2026-12-12 (`apps/glyphdex-app.yaml`):
+`deploy/k8s/glyphdex` of github.com/emcniece/Glyphdex (private), values
+`values-homelab.yaml`, release name `glyphdex`. AppProject `glyphdex` is that
+repo and the `glyphdex` namespace only. The read-only deploy key is in OpenBao
+at `homelab/argocd/repo-glyphdex` (ExternalSecret `repo-glyphdex`). What stays
+under `apps/glyphdex` (Application `glyphdex`, from the directory
+ApplicationSet): the ExternalSecrets and the database tunnel. Image pins are
+`infra/argocd-image-updater/imageupdater-glyphdex.yaml` (Helm parameters
+`image.pins.*`, not Kustomize). Postgres is not pinned.
+
 To add another repo the same way, copy `apps/moneymaker.yaml`: new deploy key
 (`gh repo deploy-key add --repo <repo> <key>.pub`, read-only), the private key in OpenBao, and
 a project limited to the app's namespace.
@@ -158,17 +169,20 @@ inside the cluster:
 
 1. Every 2 minutes it reads the digest behind each tracked tag (GHCR
    credentials: `ghcr-pull` in `argocd`, from OpenBao).
-2. When it changes, it writes `image@sha256:...` into the Application's
-   `spec.source.kustomize.images` (write-back `argocd`: nothing is committed).
+2. When it changes, it writes the digest into the Application (write-back
+   `argocd`: nothing is committed). Kustomize apps get
+   `spec.source.kustomize.images`. Helm apps get
+   `spec.source.helm.parameters`.
 3. Argo auto-syncs, and every workload using that image rolls.
 
 What it tracks is one `ImageUpdater` resource per app,
-`infra/argocd-image-updater/imageupdater-<app>.yaml`. Currently: `moneymaker`
-(the engine image only, not OpenD). The app must be a Kustomize dir, and
-whatever owns the Application must leave `.spec.source.kustomize` alone, or
-it reverts the digest. For an ApplicationSet that's
-`ignoreApplicationDifferences` (see `apps/moneymaker.yaml`). A plain
-Application in `apps/` doesn't work, because the root app would reset it.
+`infra/argocd-image-updater/imageupdater-<app>.yaml`. Currently:
+`moneymaker` (the engine image only, not OpenD) and `glyphdex` (the five
+app images, not Postgres or Ollama). Whatever owns the Application must
+leave that write-back field alone, or it reverts the digest. For an
+ApplicationSet that's `ignoreApplicationDifferences` (see
+`apps/moneymaker.yaml` and `apps/glyphdex-app.yaml`). A plain Application
+in `apps/` doesn't work, because the root app would reset it.
 
 The pinned digest lives in the Application, not git. If the Application is
 recreated, pods fall back to the tag until the next check re-pins it.

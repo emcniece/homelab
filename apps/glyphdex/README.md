@@ -45,9 +45,14 @@ workers instead of bunching on one.
 
 CI (`.github/workflows/release.yml` in the Glyphdex repo) builds and pushes
 `ghcr.io/emcniece/glyphdex-{web,mcp-server,worker,capture,extractor,postgres}`
-on every push to `main`. The GHCR packages are **private** — the `ghcr-pull`
-secret in the `glyphdex` namespace (a `kubernetes.io/dockerconfigjson` built
-from a `gh auth token` with `read:packages` scope) is required.
+on every push to `main`. It does not restart pods. Argo CD Application
+`glyphdex-app` (`argocd/apps/glyphdex-app.yaml`) renders the chart, and
+Image Updater rolls the five app images when the `:main` digest changes.
+The GHCR packages are **private** — the `ghcr-pull` secret in the
+`glyphdex` namespace (ExternalSecret, from OpenBao) is required.
+
+Don't `helm upgrade` or `helm uninstall` the `glyphdex` release. Argo CD
+owns it, and uninstall deletes the CloudNativePG cluster.
 
 ## First install (already done)
 
