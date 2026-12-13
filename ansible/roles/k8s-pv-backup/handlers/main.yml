@@ -1,0 +1,10 @@
+---
+- name: daemon-reload
+  systemd:
+    daemon_reload: true
+
+- name: enable and restart k8s-pv-backup.timer
+  systemd:
+    name: k8s-pv-backup.timer
+    enabled: true
+    state: restarted

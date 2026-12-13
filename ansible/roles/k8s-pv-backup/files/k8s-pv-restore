@@ -1,0 +1,105 @@
+#!/bin/bash
+# Managed by https://github.com/emcniece/homelab (roles/k8s-pv-backup)
+#
+# Restore a Kubernetes volume backed up by k8s-pv-backup, in place, into the
+# volume's current Ceph RBD image or CephFS subvolume.
+#
+#   k8s-pv-restore <namespace>/<pvc>            list backups
+#   k8s-pv-restore <namespace>/<pvc> <time>     restore (time as listed,
+#                                               e.g. 2026-12-13T08:45:12Z)
+#
+# Stop the workload first (scale to 0): the RBD image must have no watchers;
+# the CephFS subvolume's contents are REPLACED (old contents moved aside to
+# .k8s-pv-restore-old-<time> inside the volume, delete it once verified).
+set -euo pipefail
+
+CONF=/etc/k8s-pv-backup/config.env
+# shellcheck source=/dev/null
+. "$CONF"
+PBS_NS=${PBS_NS:-k8s}
+PBS_STORAGE=${PBS_STORAGE:-pbs}
+RBD_POOL=${RBD_POOL:-cephpool1}
+CEPHFS=${CEPHFS:-cephfs}
+CEPHFS_GROUP=${CEPHFS_GROUP:-csi}
+CEPH_ID=${CEPH_ID:-admin}
+PBS_PASSWORD_FILE=${PBS_PASSWORD_FILE:-/etc/pve/priv/storage/pbs.pw}
+KEYFILE=${KEYFILE:-/etc/pve/priv/host-backup/enc.key}
+PBS_FINGERPRINT=${PBS_FINGERPRINT:-$(awk -v hdr="pbs: $PBS_STORAGE" '
+	$0 == hdr { f = 1; next } f && /^[a-z]+: / { f = 0 }
+	f && $1 == "fingerprint" { print $2; exit }' /etc/pve/storage.cfg)}
+export PBS_REPOSITORY="${PBS_AUTH_ID}@${PBS_SERVER}:${PBS_DATASTORE}"
+export PBS_PASSWORD_FILE PBS_FINGERPRINT
+
+die() { echo "k8s-pv-restore: $*" >&2; exit 1; }
+
+[ $# -ge 1 ] && [[ $1 == */* ]] || die "usage: $0 <namespace>/<pvc> [<backup-time>]"
+NS=${1%%/*} PVC=${1#*/} WHEN=${2:-}
+ID=$(echo "pv-$NS-$PVC" | tr -c 'A-Za-z0-9_.\n-' '_')
+GROUP="host/$ID"
+
+if [ -z "$WHEN" ]; then
+	proxmox-backup-client snapshot list "$GROUP" --ns "$PBS_NS"
+	exit 0
+fi
+SNAPSHOT="$GROUP/$WHEN"
+
+# Find the volume that currently backs <ns>/<pvc>, from ceph-csi metadata.
+read -r KIND NAME < <(python3 - "$RBD_POOL" "$CEPHFS" "$CEPHFS_GROUP" "$NS" "$PVC" <<'EOF'
+import json, subprocess, sys
+pool, fs, group, ns, pvc = sys.argv[1:6]
+def run(*a):
+    r = subprocess.run(a, capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+def hit(m):
+    return m.get("csi.storage.k8s.io/pvc/namespace") == ns and m.get("csi.storage.k8s.io/pvc/name") == pvc
+for name in (run("rbd", "ls", pool) or "").split():
+    if name.startswith("csi-vol-") and hit(json.loads(run("rbd", "image-meta", "list", f"{pool}/{name}", "--format", "json") or "{}")):
+        print("rbd", name); sys.exit()
+for sv in json.loads(run("ceph", "fs", "subvolume", "ls", fs, "--group_name", group, "-f", "json") or "[]"):
+    if hit(json.loads(run("ceph", "fs", "subvolume", "metadata", "ls", fs, sv["name"], "--group_name", group, "-f", "json") or "{}")):
+        print("cephfs", sv["name"]); sys.exit()
+print("none -")
+EOF
+)
+[ "$KIND" != none ] || die "no Ceph volume found for $NS/$PVC (create the PVC first)"
+
+FILES=$(proxmox-backup-client snapshot files "$SNAPSHOT" --ns "$PBS_NS" --output-format json) \
+	|| die "backup $SNAPSHOT not found"
+case $KIND in
+rbd)    echo "$FILES" | grep -q '"disk.img.fidx"' || die "$SNAPSHOT is not an RBD (disk.img) backup" ;;
+cephfs) echo "$FILES" | grep -qE '"data\.(m?pxar)\.didx"' || die "$SNAPSHOT is not a CephFS (data.pxar) backup" ;;
+esac
+
+echo "Restore $SNAPSHOT -> $KIND $NAME ($NS/$PVC)"
+read -r -p "This overwrites the volume. Type the PVC name to continue: " ok
+[ "$ok" = "$PVC" ] || die "aborted"
+
+case $KIND in
+rbd)
+	if rbd status "$RBD_POOL/$NAME" | grep -q 'watcher='; then
+		die "image $NAME is in use (watchers present): scale the workload to 0 first"
+	fi
+	size=$(rbd info "$RBD_POOL/$NAME" --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["size"])')
+	dev=$(timeout 120 rbd-nbd map "$RBD_POOL/$NAME")
+	trap 'timeout 120 rbd-nbd unmap "$dev" || true' EXIT
+	proxmox-backup-client restore "$SNAPSHOT" disk.img - --ns "$PBS_NS" --keyfile "$KEYFILE" \
+		| dd of="$dev" bs=4M conv=sparse,fsync status=progress
+	blkid "$dev" || true
+	echo "image $NAME: $(numfmt --to=iec "$size"), restored."
+	;;
+cephfs)
+	path=$(ceph fs subvolume getpath "$CEPHFS" "$NAME" --group_name "$CEPHFS_GROUP")
+	mnt=$(mktemp -d /run/k8s-pv-restore.XXXX)
+	trap 'fusermount -u "$mnt" 2>/dev/null || fusermount -uz "$mnt"; rmdir "$mnt"' EXIT
+	timeout 60 ceph-fuse --id "$CEPH_ID" --client_fs "$CEPHFS" -r "$path" "$mnt" >/dev/null
+	old=".k8s-pv-restore-old-$(date -u +%Y%m%dT%H%M%SZ)"
+	mkdir "$mnt/$old"
+	find "$mnt" -mindepth 1 -maxdepth 1 ! -name "$old" ! -name '.k8s-pv-restore-old-*' -exec mv -t "$mnt/$old" {} +
+	proxmox-backup-client restore "$SNAPSHOT" data.pxar "$mnt" --ns "$PBS_NS" --keyfile "$KEYFILE" \
+		--allow-existing-dirs true
+	rm -f "$mnt/.pxarexclude-cli"
+	echo "subvolume $NAME restored. Previous contents: $old/ (inside the volume) - delete once verified:"
+	echo "  ceph-fuse -r $path /mnt/x && rm -rf /mnt/x/$old && fusermount -u /mnt/x"
+	;;
+esac
+echo "Done. Scale the workload back up and check it."

@@ -1,0 +1,30 @@
+---
+pve_pbs_server: 192.168.11.33
+# pve1's local SSD RAID 5, independent of Ceph.
+k8s_pv_backup_datastore: pve1-ssd-backup
+k8s_pv_backup_namespace: k8s
+k8s_pv_backup_auth_id: backup@pbs
+k8s_pv_backup_password_file: /etc/pve/priv/storage/pbs.pw
+# Same client-side key as pve-host-backup (password manager has a copy).
+k8s_pv_backup_keyfile: /etc/pve/priv/host-backup/enc.key
+
+# 00:30: after vzdump (21:00), host backups (22:45), GC of ceph-backup
+# (23:00) and the k3s etcd snapshot (00:00); before the B2 push (02:00).
+k8s_pv_backup_on_calendar: '*-*-* 00:30:00'
+
+k8s_pv_backup_keep_daily: 14
+k8s_pv_backup_keep_weekly: 8
+k8s_pv_backup_keep_monthly: 12
+
+# <namespace>/<pvc> globs NOT backed up: replaceable data (tier 3).
+# media-library: owner decision 2026-12-12, never back up.
+k8s_pv_backup_exclude:
+  - media/media-library
+  - media/media-staging
+  - media/downloads-complete
+  - media/transcode-cache
+  - arc-runners/*
+  - monitoring/loki-storage
+  - minutes/transcriber-models
+
+pushbullet_token: ''

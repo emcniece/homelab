@@ -1,0 +1,12 @@
+# Managed by https://github.com/emcniece/homelab (roles/k8s-pv-backup)
+[Unit]
+Description=Back up Kubernetes Ceph volumes (RBD + CephFS) to PBS
+Wants=network-online.target pve-cluster.service
+After=network-online.target pve-cluster.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/k8s-pv-backup
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=6h
