@@ -48,23 +48,20 @@ incident report in Outline, "Runbook: Rotate the Ceph CSI key"). The old
 
 | User | Caps |
 |---|---|
-| `client.k8s-rbd` | `mon 'profile rbd'`, `osd 'profile rbd pool=cephpool1'`, `mgr 'profile rbd pool=cephpool1'` |
-| `client.k8s-cephfs` | `mon 'allow r fsname=cephfs'`, `mgr 'allow rw'`, `osd 'allow rwx tag cephfs metadata=cephfs, allow rw tag cephfs data=cephfs'`, `mds 'allow r fsname=cephfs path=/volumes, allow rws fsname=cephfs path=/volumes/csi'` |
+| `client.k8s-rbd-2` | `mon 'profile rbd'`, `osd 'profile rbd pool=cephpool1'`, `mgr 'profile rbd pool=cephpool1'` |
+| `client.k8s-cephfs-2` | `mon 'allow r fsname=cephfs'`, `mgr 'allow rw'`, `osd 'allow rwx tag cephfs metadata=cephfs, allow rw tag cephfs data=cephfs'`, `mds 'allow r fsname=cephfs path=/volumes, allow rws fsname=cephfs path=/volumes/csi'` |
 
 Caps are from ceph-csi's `docs/capabilities.md` for the installed version.
 
-**Key type:** Ceph 19.2.7 generates aes256k keys by default, and
-`cephcsi:v3.15.0` (librados 19.2.3) couldn't read them: every provision and
-mount failed with `rados: ret=-22, Invalid argument`. From v3.16 the image has
-Tentacle (v20) libraries, but upstream's `docs/capabilities.md` still creates
-CSI users with `--key-type=aes`, so keep using legacy `aes` keys:
+New mounts use these users (aes256k keys). The previous `client.k8s-rbd` and
+`client.k8s-cephfs` users stay until every node has remounted (see Outline,
+"Runbook: Migrate CephX keys to aes256k", step 3b). Do not delete them early.
 
-```sh
-ssh pve1
-umask 077; ceph-authtool kr --create-keyring --key-type aes --gen-key -n client.k8s-rbd \
-  --cap mon 'profile rbd' --cap osd 'profile rbd pool=cephpool1' --cap mgr 'profile rbd pool=cephpool1'
-ceph auth import -i kr && rm kr
-```
+**Key type:** Ceph 19.2.7 generates aes256k keys by default. `cephcsi:v3.15.0`
+(librados 19.2.3) could not read them (`rados: ret=-22, Invalid argument`).
+The cluster now runs `cephcsi:v3.18.2-rocky9` (Ceph 20 libraries) and kernel
+7.0, so new CSI users should be aes256k. Test a key on a copy of the
+StorageClass before changing the live Secrets.
 
 The Secrets are not in git (`secret.create: false` in both values files).
 The values live in OpenBao at `homelab/ceph-csi-rbd/csi-rbd-secret` and
@@ -75,9 +72,9 @@ with an OpenBao admin login (`BAO_ADDR`/`BAO_TOKEN` set):
 
 ```sh
 bao kv patch -mount=homelab ceph-csi-rbd/csi-rbd-secret \
-  userID=k8s-rbd userKey="$(ssh pve1 ceph auth print-key client.k8s-rbd)"
+  userID=k8s-rbd-2 userKey="$(ssh pve1 ceph auth print-key client.k8s-rbd-2)"
 bao kv patch -mount=homelab ceph-csi-cephfs/csi-cephfs-secret \
-  userID=k8s-cephfs userKey="$(ssh pve1 ceph auth print-key client.k8s-cephfs)"
+  userID=k8s-cephfs-2 userKey="$(ssh pve1 ceph auth print-key client.k8s-cephfs-2)"
 # ESO refreshes within an hour; to apply now:
 kubectl -n ceph-csi-rbd annotate externalsecret csi-rbd-secret force-sync=$(date +%s) --overwrite
 kubectl -n ceph-csi-cephfs annotate externalsecret csi-cephfs-secret force-sync=$(date +%s) --overwrite
