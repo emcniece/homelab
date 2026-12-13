@@ -1,0 +1,75 @@
+rule_files: [volumes.yml]
+evaluation_interval: 1m
+tests:
+  # 1Gi volume at 98% for 10 minutes: critical. A volume at 50%, flat: nothing.
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_used_bytes{namespace="moneymaker",persistentvolumeclaim="opend-state",node="k3s-05"}'
+        values: '980x60'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="moneymaker",persistentvolumeclaim="opend-state",node="k3s-05"}'
+        values: '1000x60'
+      - series: 'kubelet_volume_stats_available_bytes{namespace="moneymaker",persistentvolumeclaim="opend-state",node="k3s-05"}'
+        values: '20x60'
+      - series: 'kubelet_volume_stats_used_bytes{namespace="a",persistentvolumeclaim="half",node="k3s-05"}'
+        values: '500x60'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="a",persistentvolumeclaim="half",node="k3s-05"}'
+        values: '1000x60'
+      - series: 'kubelet_volume_stats_available_bytes{namespace="a",persistentvolumeclaim="half",node="k3s-05"}'
+        values: '500x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PersistentVolumeFull
+        exp_alerts:
+          - exp_labels: { severity: critical, namespace: moneymaker, persistentvolumeclaim: opend-state }
+            exp_annotations:
+              title: Volume moneymaker/opend-state is full
+              description: 'moneymaker/opend-state is 98% full; writes to it are failing or about to. Free space or expand it: `kubectl -n moneymaker get pvc opend-state`'
+      - eval_time: 40m
+        alertname: PersistentVolumeFull
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: moneymaker, persistentvolumeclaim: opend-state }
+            exp_annotations:
+              title: Volume moneymaker/opend-state is over 90% full
+              description: 'moneymaker/opend-state is 98% full. `kubectl -n moneymaker get pvc opend-state`'
+          - exp_labels: { severity: critical, namespace: moneymaker, persistentvolumeclaim: opend-state }
+            exp_annotations:
+              title: Volume moneymaker/opend-state is full
+              description: 'moneymaker/opend-state is 98% full; writes to it are failing or about to. Free space or expand it: `kubectl -n moneymaker get pvc opend-state`'
+      - eval_time: 60m
+        alertname: PersistentVolumeFillingUp
+        exp_alerts: []
+  # 60% and losing 1/1000 a minute: full in under a day.
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_used_bytes{namespace="a",persistentvolumeclaim="logs",node="k3s-05"}'
+        values: '600+1x240'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="a",persistentvolumeclaim="logs",node="k3s-05"}'
+        values: '1000x240'
+      - series: 'kubelet_volume_stats_available_bytes{namespace="a",persistentvolumeclaim="logs",node="k3s-05"}'
+        values: '400-1x240'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: PersistentVolumeFillingUp
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: a, persistentvolumeclaim: logs }
+            exp_annotations:
+              title: Volume a/logs will fill within a day
+              description: At the last 6 hours' rate, a/logs runs out of space within 24 hours. Find what's writing to it.
+      - eval_time: 3h
+        alertname: PersistentVolumeFull
+        exp_alerts: []
+  # Inodes at 95%.
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_inodes_used{namespace="a",persistentvolumeclaim="many",node="k3s-05"}'
+        values: '95x40'
+      - series: 'kubelet_volume_stats_inodes{namespace="a",persistentvolumeclaim="many",node="k3s-05"}'
+        values: '100x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: PersistentVolumeInodesFull
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: a, persistentvolumeclaim: many }
+            exp_annotations:
+              title: Volume a/many is out of inodes
+              description: 'a/many has used 95% of its inodes; new files will fail even with free space.'
