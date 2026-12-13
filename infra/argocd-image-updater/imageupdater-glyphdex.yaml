@@ -1,0 +1,67 @@
+# Deploys new glyphdex app images. Replaces the GitHub Actions restart steps
+# in emcniece/Glyphdex .github/workflows/release.yml, which ran
+# `kubectl rollout restart` after every push to main.
+#
+# CI pushes ghcr.io/emcniece/glyphdex-<component>:main. The digest strategy
+# follows that tag and writes the full image (name@sha256:...) into Helm
+# parameters image.pins.* on Application glyphdex-app (method: argocd, so
+# nothing is committed). The chart uses a pin when set and otherwise falls
+# back to registry/repository-<component>:tag. The ApplicationSet ignores
+# .spec.source.helm.parameters (argocd/apps/glyphdex-app.yaml), or the root
+# app would wipe the pins.
+#
+# Not tracked: glyphdex-postgres (CNPG rolls that when imageName changes in
+# git) and the Ollama images (upstream tags, not this repo's CI).
+apiVersion: argocd-image-updater.argoproj.io/v1alpha1
+kind: ImageUpdater
+metadata:
+  name: glyphdex
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  writeBackConfig:
+    method: argocd
+  applicationRefs:
+    - namePattern: glyphdex-app
+      images:
+        - alias: web
+          imageName: ghcr.io/emcniece/glyphdex-web:main
+          manifestTargets:
+            helm:
+              spec: image.pins.web
+          commonUpdateSettings:
+            updateStrategy: digest
+            platforms: ["linux/amd64"]
+        - alias: mcp
+          imageName: ghcr.io/emcniece/glyphdex-mcp-server:main
+          manifestTargets:
+            helm:
+              spec: image.pins.mcpServer
+          commonUpdateSettings:
+            updateStrategy: digest
+            platforms: ["linux/amd64"]
+        - alias: worker
+          imageName: ghcr.io/emcniece/glyphdex-worker:main
+          manifestTargets:
+            helm:
+              spec: image.pins.worker
+          commonUpdateSettings:
+            updateStrategy: digest
+            platforms: ["linux/amd64"]
+        - alias: capture
+          imageName: ghcr.io/emcniece/glyphdex-capture:main
+          manifestTargets:
+            helm:
+              spec: image.pins.capture
+          commonUpdateSettings:
+            updateStrategy: digest
+            platforms: ["linux/amd64"]
+        - alias: extractor
+          imageName: ghcr.io/emcniece/glyphdex-extractor:main
+          manifestTargets:
+            helm:
+              spec: image.pins.extractor
+          commonUpdateSettings:
+            updateStrategy: digest
+            platforms: ["linux/amd64"]
