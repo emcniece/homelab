@@ -127,12 +127,15 @@ metadata:
   name: tdarr-node
   namespace: media
 spec:
-  replicas: 3
+  # One node, on k3s-07, using its Radeon 8060S for VAAPI transcodes.
+  replicas: 1
   selector:
     matchLabels:
       app: tdarr-node
   strategy:
-    type: RollingUpdate
+    # Recreate: a rolling update would need a second render slot and
+    # memory headroom on k3s-07 for a moment.
+    type: Recreate
   template:
     metadata:
       labels:
@@ -178,20 +181,26 @@ spec:
         - name: startPaused
           value: 'false'
         - name: transcodegpuWorkers
-          value: '0'
+          value: '1'
         - name: transcodecpuWorkers
           value: '2'
         - name: healthcheckgpuWorkers
-          value: '0'
+          value: '1'
         - name: healthcheckcpuWorkers
           value: '1'
         resources:
           requests:
             cpu: 200m
-            memory: 256Mi
+            # Small request: ollama reserves 80Gi of k3s-07 while the node
+            # actually uses ~9Gi, leaving ~200Mi unreserved.
+            memory: 128Mi
           limits:
             cpu: "4"
-            memory: 2Gi
+            # 2Gi was OOMKilled during transcodes (2026-12-12).
+            memory: 6Gi
+            # Shared slot on k3s-07's Radeon 8060S render node (/dev/dri/renderD128)
+            # for VAAPI transcoding; see infra/generic-device-plugin.
+            devic.es/dri-render: 1
         volumeMounts:
         - mountPath: /app/configs
           name: tdarr-config
@@ -204,23 +213,18 @@ spec:
         - mountPath: /staging
           name: media-staging
       restartPolicy: Always
+      # The GPU node (k3s-07). The render node is only advertised there.
+      nodeSelector:
+        gpu: "true"
       tolerations:
+      - key: gpu
+        operator: Equal
+        value: "true"
+        effect: PreferNoSchedule
       - key: "maintenance"
         operator: "Exists"
         effect: "NoExecute"
         tolerationSeconds: 30
-      affinity:
-        podAntiAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 100 # This gives maximum preference to spreading pods across nodes
-            podAffinityTerm:
-              labelSelector:
-                matchExpressions:
-                - key: app
-                  operator: In
-                  values:
-                  - tdarr-node
-              topologyKey: kubernetes.io/hostname # ensure pods are placed on different nodes
       # ndots:1 means names with 1+ dots (like github.com) are tried as absolute first, bypassing search domains
       dnsConfig:
         options:
