@@ -19,11 +19,6 @@
 #   pins (image.pins.*). A plain Application here would be reset by the root
 #   app. See infra/argocd-image-updater/imageupdater-glyphdex.yaml.
 #
-# spec.ingress on NetworkPolicy glyphdex-postgres is ignored until Glyphdex
-# main's chart includes the CNPG operator's port 8000 allowance (the live
-# cluster has it; chart main did not as of 2026-12-12). Without this ignore,
-# the first sync deletes that rule and the operator loses instance status.
-# Drop the ignore once that chart commit is on main.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -109,11 +104,6 @@ spec:
           kind: Deployment
           jsonPointers:
             - /spec/replicas
-        - group: networking.k8s.io
-          kind: NetworkPolicy
-          name: glyphdex-postgres
-          jsonPointers:
-            - /spec/ingress
       syncPolicy:
         automated:
           prune: false
