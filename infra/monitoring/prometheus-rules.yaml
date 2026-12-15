@@ -148,10 +148,15 @@ data:
               description: '{{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} is {{ $value | humanizePercentage }} full; writes to it are failing or about to. Free space or expand it: `kubectl -n {{ $labels.namespace }} get pvc {{ $labels.persistentvolumeclaim }}`'
 
           # Catches a volume on track to fill within a day before it crosses
-          # 90%. The 50% floor keeps big, mostly empty volumes quiet.
+          # 90%. The 75% floor keeps quiet any volume that is held below it:
+          # moneymaker's opend-state grows ~400MB/day from OpenD's logs and
+          # its login-bootstrap.sh prunes them at 70%, so it climbs from ~35%
+          # to 69% every day and stops. At a 50% floor that climb fired this
+          # alert daily (first on 2026-12-15); if pruning breaks, it still
+          # passes 75% and fires.
           - alert: PersistentVolumeFillingUp
             expr: |
-              max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes) > 0.50
+              max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes) > 0.75
               and
               max by (namespace, persistentvolumeclaim) (predict_linear(kubelet_volume_stats_available_bytes[6h], 24 * 3600)) < 0
             for: 1h

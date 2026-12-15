@@ -38,15 +38,15 @@ tests:
       - eval_time: 60m
         alertname: PersistentVolumeFillingUp
         exp_alerts: []
-  # 60% and losing 1/1000 a minute: full in under a day.
+  # 75% and losing 1/1000 a minute: full in under a day.
   - interval: 1m
     input_series:
       - series: 'kubelet_volume_stats_used_bytes{namespace="a",persistentvolumeclaim="logs",node="k3s-05"}'
-        values: '600+1x240'
+        values: '750+0.5x240'
       - series: 'kubelet_volume_stats_capacity_bytes{namespace="a",persistentvolumeclaim="logs",node="k3s-05"}'
         values: '1000x240'
       - series: 'kubelet_volume_stats_available_bytes{namespace="a",persistentvolumeclaim="logs",node="k3s-05"}'
-        values: '400-1x240'
+        values: '250-0.5x240'
     alert_rule_test:
       - eval_time: 3h
         alertname: PersistentVolumeFillingUp
@@ -73,3 +73,23 @@ tests:
             exp_annotations:
               title: Volume a/many is out of inodes
               description: 'a/many has used 95% of its inodes; new files will fail even with free space.'
+  # opend-state's daily shape: climbs 35% -> 69% at ~1.7%/h, then pruning
+  # holds it at 69%. Never crosses the 75% floor: no alert, at any point.
+  - interval: 5m
+    input_series:
+      - series: 'kubelet_volume_stats_used_bytes{namespace="moneymaker",persistentvolumeclaim="opend-state",node="k3s-04"}'
+        values: '350+1.4x216 656x72'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="moneymaker",persistentvolumeclaim="opend-state",node="k3s-04"}'
+        values: '974x288'
+      - series: 'kubelet_volume_stats_available_bytes{namespace="moneymaker",persistentvolumeclaim="opend-state",node="k3s-04"}'
+        values: '624-1.4x216 318x72'
+    alert_rule_test:
+      - eval_time: 12h
+        alertname: PersistentVolumeFillingUp
+        exp_alerts: []
+      - eval_time: 18h
+        alertname: PersistentVolumeFillingUp
+        exp_alerts: []
+      - eval_time: 18h
+        alertname: PersistentVolumeFull
+        exp_alerts: []
