@@ -25,8 +25,9 @@ on failure.
 * **Encryption:** the same client key as `pve-host-backup`
   (`/etc/pve/priv/host-backup/enc.key`, copy in the password manager).
 * **Schedule:** `k8s-pv-backup.timer`, 00:30. That's after vzdump (21:00),
-  host backups (22:45), GC of `ceph-backup` (23:00) and the k3s etcd
-  snapshot (00:00), and before the B2 push (02:00).
+  host backups (22:45), GC of `ceph-backup` (23:15) and the k3s etcd
+  snapshot (00:00). Typical run ~5h. B2 pushes are later (`b2-push-vms`
+  07:00, `b2-push-k8s` 14:00) so they don't contend for Ceph/SSD.
 * **Retention:** 14 daily, 8 weekly, 12 monthly. "Daily" keeps the
   newest backup of each day, so extra manual runs replace that day's backup.
 * **Alerts:** Pushbullet on any failed volume. Log:

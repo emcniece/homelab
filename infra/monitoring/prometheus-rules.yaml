@@ -100,7 +100,7 @@ data:
               title: PBS exporter cannot scrape Proxmox Backup Server
               description: No metrics from pbs-exporter, or PBS itself reports down. Check the pbs-exporter pod and https://192.168.11.33:8007.
 
-          # k8s-pv-backup writes host/pv-* into datastore pve1-ssd-backup, ns k8s, nightly ~00:30.
+          # k8s-pv-backup writes host/pv-* into datastore pve1-ssd-backup, ns k8s, nightly 00:30 (~5h).
           # 36h covers a late/long run plus one missed night before paging.
           - alert: K8sPvBackupStale
             expr: max(time() - pbs_snapshot_vm_last_timestamp{datastore="pve1-ssd-backup",namespace="k8s",backup_type="host",vm_id=~"pv-.*"}) > 36 * 3600
