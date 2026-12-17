@@ -154,11 +154,21 @@ data:
           # to 69% every day and stops. At a 50% floor that climb fired this
           # alert daily (first on 2026-12-15); if pruning breaks, it still
           # passes 75% and fires.
+          #
+          # local-path claims are left out: kubelet reports the node's whole
+          # root disk for them, so pods landing on the node read as the claim
+          # filling. On 2026-12-16 ~70 pods moved to k3s-04, its disk fell
+          # 16GB in one step, and both openbao-2 claims fired. Their real use
+          # was ~70MB. PersistentVolumeFull still covers them at 90%/97%.
           - alert: PersistentVolumeFillingUp
             expr: |
-              max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes) > 0.75
-              and
-              max by (namespace, persistentvolumeclaim) (predict_linear(kubelet_volume_stats_available_bytes[6h], 24 * 3600)) < 0
+              (
+                max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes) > 0.75
+                and
+                max by (namespace, persistentvolumeclaim) (predict_linear(kubelet_volume_stats_available_bytes[6h], 24 * 3600)) < 0
+              )
+              unless on (namespace, persistentvolumeclaim)
+              kube_persistentvolumeclaim_info{storageclass="local-path"}
             for: 1h
             labels:
               severity: warning

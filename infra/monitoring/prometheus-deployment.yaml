@@ -50,12 +50,14 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 1Gi
+              memory: 2Gi
             limits:
               cpu: 1000m
               # 2Gi was OOMKilled replaying a ~900M WAL on startup (2026-11-12:
               # 108 restarts, never became ready). Head + WAL replay needs headroom.
-              memory: 4Gi
+              # 4Gi was OOMKilled on 2026-12-16 when ~70 pods rescheduled at
+              # once and the head reached ~760k series.
+              memory: 6Gi
           livenessProbe:
             httpGet:
               path: /-/healthy
