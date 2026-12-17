@@ -9,7 +9,8 @@ k8s_pv_backup_password_file: /etc/pve/priv/storage/pbs.pw
 k8s_pv_backup_keyfile: /etc/pve/priv/host-backup/enc.key
 
 # 00:30: after vzdump (21:00), host backups (22:45), GC of ceph-backup
-# (23:00) and the k3s etcd snapshot (00:00); before the B2 push (02:00).
+# (23:15) and the k3s etcd snapshot (00:00). Expect ~5h; B2 pushes start
+# later (vms 07:00, k8s 14:00) so they don't share Ceph/SSD with this run.
 k8s_pv_backup_on_calendar: '*-*-* 00:30:00'
 
 k8s_pv_backup_keep_daily: 14

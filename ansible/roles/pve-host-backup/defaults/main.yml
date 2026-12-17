@@ -13,8 +13,8 @@ pve_host_backup_pbs_storage: pbs
 # node's backup. Created once by hand: see README.md "One-time setup".
 pve_host_backup_secrets_dir: /etc/pve/priv/host-backup
 
-# 01:30 lands after the 00:00 vzdump job and before PBS's 02:00 push to B2.
-# 22:45: after the 21:00 vzdump job, before GC of ceph-backup (23:00).
+# 22:45: after the 21:00 vzdump job, before GC of ceph-backup (23:15).
+# B2 push of VMs is 07:00 (see Outline Backup & Restore Operations).
 pve_host_backup_on_calendar: '*-*-* 22:45:00'
 pve_host_backup_randomized_delay: 10min
 
