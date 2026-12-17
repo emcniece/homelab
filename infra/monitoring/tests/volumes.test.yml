@@ -93,3 +93,55 @@ tests:
       - eval_time: 18h
         alertname: PersistentVolumeFull
         exp_alerts: []
+  # local-path claims report the node's root disk, so pods landing on the
+  # node read as the claim filling (openbao-2 on k3s-04, 2026-12-16). The
+  # same shape on a csi-rbd claim still fires. kube_persistentvolumeclaim_info
+  # comes from kube-state-metrics.
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_used_bytes{namespace="openbao",persistentvolumeclaim="data-openbao-2",node="k3s-04"}'
+        values: '750+0.5x240'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="openbao",persistentvolumeclaim="data-openbao-2",node="k3s-04"}'
+        values: '1000x240'
+      - series: 'kubelet_volume_stats_available_bytes{namespace="openbao",persistentvolumeclaim="data-openbao-2",node="k3s-04"}'
+        values: '250-0.5x240'
+      - series: 'kube_persistentvolumeclaim_info{namespace="openbao",persistentvolumeclaim="data-openbao-2",storageclass="local-path"}'
+        values: '1x240'
+      - series: 'kubelet_volume_stats_used_bytes{namespace="monitoring",persistentvolumeclaim="prometheus-storage",node="k3s-04"}'
+        values: '750+0.5x240'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="monitoring",persistentvolumeclaim="prometheus-storage",node="k3s-04"}'
+        values: '1000x240'
+      - series: 'kubelet_volume_stats_available_bytes{namespace="monitoring",persistentvolumeclaim="prometheus-storage",node="k3s-04"}'
+        values: '250-0.5x240'
+      - series: 'kube_persistentvolumeclaim_info{namespace="monitoring",persistentvolumeclaim="prometheus-storage",storageclass="csi-rbd-sc"}'
+        values: '1x240'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: PersistentVolumeFillingUp
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: monitoring, persistentvolumeclaim: prometheus-storage }
+            exp_annotations:
+              title: Volume monitoring/prometheus-storage will fill within a day
+              description: At the last 6 hours' rate, monitoring/prometheus-storage runs out of space within 24 hours. Find what's writing to it.
+  # A local-path claim whose node disk is really full still fires
+  # PersistentVolumeFull: the exclusion is only on the prediction.
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_used_bytes{namespace="openbao",persistentvolumeclaim="audit-openbao-2",node="k3s-04"}'
+        values: '980x60'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="openbao",persistentvolumeclaim="audit-openbao-2",node="k3s-04"}'
+        values: '1000x60'
+      - series: 'kube_persistentvolumeclaim_info{namespace="openbao",persistentvolumeclaim="audit-openbao-2",storageclass="local-path"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: PersistentVolumeFull
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: openbao, persistentvolumeclaim: audit-openbao-2 }
+            exp_annotations:
+              title: Volume openbao/audit-openbao-2 is over 90% full
+              description: 'openbao/audit-openbao-2 is 98% full. `kubectl -n openbao get pvc audit-openbao-2`'
+          - exp_labels: { severity: critical, namespace: openbao, persistentvolumeclaim: audit-openbao-2 }
+            exp_annotations:
+              title: Volume openbao/audit-openbao-2 is full
+              description: 'openbao/audit-openbao-2 is 98% full; writes to it are failing or about to. Free space or expand it: `kubectl -n openbao get pvc audit-openbao-2`'
