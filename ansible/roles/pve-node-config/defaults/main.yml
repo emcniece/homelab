@@ -1,0 +1,28 @@
+---
+# Ceph release for the Proxmox Ceph apt repo. Changing this only switches the
+# repo: it does not install packages or restart daemons. Follow
+# https://pve.proxmox.com/wiki/Ceph_Squid_to_Tentacle (or its successor) for
+# a release upgrade. Squid -> Tentacle was done on 2026-12-16.
+pve_ceph_release: tentacle
+pve_ceph_repo_component: no-subscription
+pve_debian_suite: trixie
+
+# Name of the host's LACP bond, from host_vars. Empty means the host has no
+# bond (pve4 has a single NIC), so the bond tasks are skipped.
+pve_bond_name: ''
+
+# The switch (USW Enterprise 24 PoE) hashes its LAGs on L3+L4 ("Load Balance
+# Option 6"). With the Linux default (layer2), every flow between two given
+# hosts left on one 2.5G link. layer3+4 spreads Ceph's many TCP connections
+# over all four.
+pve_bond_xmit_hash_policy: layer3+4
+
+# Cluster-wide pool settings, applied once from the first host. Only the
+# autoscaler hints are managed here: pg_num itself is left to the autoscaler,
+# which can't go below pg_num_min. See the README for why.
+pve_ceph_pool_settings:
+  - pool: cephpool1
+    pg_num_min: 256
+    target_size_bytes: 0
+  - pool: cephfs_data
+    pg_num_min: 128

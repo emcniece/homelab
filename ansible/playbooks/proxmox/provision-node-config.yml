@@ -1,0 +1,9 @@
+- name: Proxmox node config (Ceph repo, bond hashing, Ceph pool settings)
+  hosts: proxmox:pve_gpu
+  remote_user: root
+  gather_facts: no
+
+  tasks:
+    - import_role:
+        name: pve-node-config
+      tags: [node-config]

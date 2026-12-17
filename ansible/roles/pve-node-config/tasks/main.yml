@@ -1,0 +1,72 @@
+---
+- name: Ceph apt repo ({{ pve_ceph_release }})
+  template:
+    src: ceph.sources.j2
+    dest: /etc/apt/sources.list.d/ceph.sources
+    mode: '0644'
+  tags: [ceph-repo]
+
+- name: Bond hash policy
+  when: pve_bond_name | length > 0
+  tags: [bond]
+  block:
+    - name: Read /etc/network/interfaces
+      command: grep -c '^iface bond' /etc/network/interfaces
+      register: bond_count
+      changed_when: false
+      failed_when: false
+      check_mode: false   # read-only; needed for --check runs
+
+    # lineinfile below inserts after the first bond-mode line it finds, so it
+    # only works when there is exactly one bond.
+    - name: Fail unless /etc/network/interfaces has exactly one bond
+      fail:
+        msg: >-
+          Expected one 'iface bond*' stanza in /etc/network/interfaces, found
+          {{ bond_count.stdout }}. Add bond-xmit-hash-policy by hand.
+      when: bond_count.stdout != '1'
+
+    - name: Persist bond-xmit-hash-policy in /etc/network/interfaces
+      lineinfile:
+        path: /etc/network/interfaces
+        regexp: '^\s*bond-xmit-hash-policy\s'
+        line: "\tbond-xmit-hash-policy {{ pve_bond_xmit_hash_policy }}"
+        insertafter: '^\s*bond-mode 802\.3ad'
+        backup: true
+
+    - name: Read the live hash policy of {{ pve_bond_name }}
+      command: cat /sys/class/net/{{ pve_bond_name }}/bonding/xmit_hash_policy
+      register: live_policy
+      changed_when: false
+      check_mode: false
+
+    # Writing to sysfs changes the policy on the running bond without taking
+    # it down (checked on pve1-3, 2026-12-16). ifreload would also apply it,
+    # but might restart the bond and drop Ceph and corosync traffic.
+    - name: Apply the hash policy to the running bond
+      shell: echo {{ pve_bond_xmit_hash_policy }} > /sys/class/net/{{ pve_bond_name }}/bonding/xmit_hash_policy
+      when: live_policy.stdout.split()[0] != pve_bond_xmit_hash_policy
+
+- name: Ceph pool settings
+  run_once: true
+  tags: [ceph-pools]
+  block:
+    # Ceph answers ENOENT for a setting that was never set or was set to 0
+    # (target_size_bytes 0 removes it), so a missing value reads as 0.
+    - name: Read pool settings
+      shell: |
+        {% for p in pve_ceph_pool_settings %}
+        {% for k, v in p.items() if k != 'pool' %}
+        cur=$(ceph osd pool get {{ p.pool }} {{ k }} -f json 2>/dev/null | python3 -c 'import sys,json;print(json.load(sys.stdin)["{{ k }}"])' 2>/dev/null)
+        echo "{{ p.pool }} {{ k }} {{ v }} ${cur:-0}"
+        {% endfor %}
+        {% endfor %}
+      register: pool_settings
+      changed_when: false
+      check_mode: false
+
+    # Each line is "<pool> <key> <wanted> <current>".
+    - name: Set pool settings that differ
+      command: ceph osd pool set {{ item.split()[0] }} {{ item.split()[1] }} {{ item.split()[2] }}
+      loop: "{{ pool_settings.stdout_lines }}"
+      when: item.split()[2] != item.split()[3]

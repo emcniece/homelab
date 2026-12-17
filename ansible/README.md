@@ -76,6 +76,15 @@ which also covers restoring and rebuilding a node.
 ansible-playbook playbooks/proxmox/provision-host-backup.yml
 ```
 
+Base node config for all four nodes: the Ceph apt repo (Tentacle), the LACP
+bond hash policy (`layer3+4`, applied live without restarting the bond), and
+the Ceph pool autoscaler settings. See `roles/pve-node-config/README.md`.
+
+```sh
+ansible-playbook playbooks/proxmox/provision-node-config.yml --check --diff
+ansible-playbook playbooks/proxmox/provision-node-config.yml
+```
+
 Nightly encrypted backups of the Kubernetes Ceph volumes (RBD images and
 CephFS subvolumes) run on pve1 and go to PBS as `host/pv-<namespace>-<pvc>`
 in the `pve1-ssd-backup` datastore. It uses the host-backup encryption key.
