@@ -29,3 +29,6 @@ ceph_autoheal_osds:
     disk_serial: "3WHD7E7J"
     hba_phy: 5
     front_bay_label: "2"  # confirmed 2026-09-19
+
+# For roles/pve-node-config: the LACP bond (4x 2.5GbE) on vmbr0.
+pve_bond_name: bond1

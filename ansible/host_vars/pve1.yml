@@ -30,3 +30,6 @@ scrutiny_raid_devices:
       - cciss,4
       - cciss,5
       - cciss,6
+
+# For roles/pve-node-config: the LACP bond (4x 2.5GbE) on vmbr0.
+pve_bond_name: bond0
