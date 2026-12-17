@@ -61,6 +61,9 @@ spec:
             - |
               set -e
               cd /srv/assets
+              # The emptyDir outlives a node restart, so a retry can find a
+              # half-done clone ("remote origin already exists"). Start clean.
+              find . -mindepth 1 -delete
               git init -q .
               git remote add origin https://github.com/stoatchat/whitelabel-assets.git
               git fetch -q --depth 1 origin e091f5a5a9e226706229d2213f65d81ac93306e1
