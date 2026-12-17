@@ -11,5 +11,7 @@ spec:
     - ReadWriteOnce
   resources:
     requests:
-      storage: 10Gi
+      # 10Gi reached 91% on 2026-12-16 (3d retention, 2.1G WAL after an
+      # OOM). csi-rbd-sc expands online.
+      storage: 20Gi
   storageClassName: csi-rbd-sc
