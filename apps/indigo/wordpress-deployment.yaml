@@ -106,14 +106,16 @@ spec:
           ports:
             - containerPort: 6379
               name: redis    
-      # Prefer the pve1 VM (k3s-04): its E5-2696 v2 runs PHP ~2x faster
-      # single-threaded than the X5650 hosts (pve2/pve3) under k3s-05/06, and
-      # renders here are CPU-bound (~1.5s CPU for an emc2.build page). MySQL
-      # carries the same preference, which keeps the pair on one node. Only a
-      # node preference: pod-affinity terms are scored by a separate plugin,
-      # and the scheduler normalises each plugin to the same 0-100 range, so
-      # mixing the two made "follow MySQL" tie with "pick the fast node".
-      # Preferred, not required: if k3s-04 is down they run elsewhere.
+      # Prefer k3s-07 (pve4, Ryzen AI Max+ 395), then pve1 (k3s-01/04, E5-2696
+      # v2), then anything. Renders here are CPU-bound and single-threaded; a
+      # 2026-12-18 awk benchmark ran 0.44s on k3s-07, ~2.35s on pve1 and
+      # ~7s on the X5650 hosts (pve2/pve3). MySQL carries the same
+      # preferences, which keeps the pair on one node. Node preferences only:
+      # pod-affinity terms are scored by a separate plugin, and the scheduler
+      # normalises each plugin to the same 0-100 range, so mixing the two made
+      # "follow MySQL" tie with "pick the fast node". k3s-07 is the GPU node,
+      # so this tolerates its soft gpu taint (as jellyfin and ollama do).
+      # Preferred, not required: if k3s-07 is down they run elsewhere.
       affinity:
         nodeAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
@@ -122,8 +124,15 @@ spec:
               matchExpressions:
               - key: topology.kubernetes.io/zone
                 operator: In
+                values: [pve4]
+          - weight: 30
+            preference:
+              matchExpressions:
+              - key: topology.kubernetes.io/zone
+                operator: In
                 values: [pve1]
       tolerations:
+      - {key: gpu, operator: Equal, value: "true", effect: PreferNoSchedule}
       - key: "maintenance"
         operator: "Exists"
         effect: "NoExecute"
