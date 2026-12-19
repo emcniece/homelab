@@ -26,3 +26,16 @@ pve_ceph_pool_settings:
     target_size_bytes: 0
   - pool: cephfs_data
     pg_num_min: 128
+
+# Cluster-wide `ceph config` settings (the mon config database), applied once
+# from the first host. `who` is a section with an optional mask, as for
+# `ceph config set` (e.g. osd, osd/host:pve3). Values are compared as strings
+# with `ceph config dump`, so write them the way Ceph stores them (bytes, not
+# "8G"). See the README for why each is set.
+pve_ceph_config:
+  # 8 GiB per OSD (default 4). pve3 gets 6 GiB: its VMs leave ~29 GiB free.
+  - { who: osd, option: osd_memory_target, value: 8589934592 }
+  - { who: osd/host:pve3, option: osd_memory_target, value: 6442450944 }
+  # Warn on >= 5 BlueStore ops over 5s within an hour, not 1 within 24h.
+  - { who: osd, option: bluestore_slow_ops_warn_threshold, value: 5 }
+  - { who: osd, option: bluestore_slow_ops_warn_lifetime, value: 3600 }

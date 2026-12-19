@@ -48,6 +48,20 @@ Runs once, from the first host. It sets only the pool settings listed in
 refuses a `pg_num_min` above the current `pg_num`: on a new cluster, raise
 `pg_num` first (`ceph osd pool set <pool> pg_num <n>`).
 
+## Ceph config settings (`ceph-config`)
+
+Runs once, from the first host. It sets the `ceph config` options listed in
+`pve_ceph_config`, only where the stored value differs. Options set by hand
+that aren't in the list are left alone, and removing an entry doesn't remove
+the setting (`ceph config rm <who> <option>` does).
+
+| Who | Option | Value | Why |
+|-----|--------|-------|-----|
+| `osd` | `osd_memory_target` | 8 GiB | More BlueStore cache, so fewer RocksDB reads hit the HDDs. The default is 4 GiB; pve2 has the RAM. |
+| `osd/host:pve3` | `osd_memory_target` | 6 GiB | pve3's VMs (104, 109, 116) leave ~29 GiB free; 4 × 8 GiB could run it out of memory. |
+| `osd` | `bluestore_slow_ops_warn_threshold` | 5 | Ceph's defaults raise `BLUESTORE_SLOW_OP_ALERT` for one op over 5s and hold it 24h, which HDD-only OSDs trigger all the time. |
+| `osd` | `bluestore_slow_ops_warn_lifetime` | 3600 | With the threshold: warn on 5+ slow ops within an hour. |
+
 Temporary recovery tuning (mClock profile, `osd_max_backfills`, scrub flags)
 doesn't belong here. Set it by hand for one job, and revert it afterwards.
 
