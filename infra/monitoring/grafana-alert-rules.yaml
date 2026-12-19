@@ -186,7 +186,10 @@ data:
                   to: 0
                 datasourceUid: prometheus
                 model:
-                  expr: ceph_health_status == 1
+                  # Any HEALTH_WARN check except BLUESTORE_SLOW_OP_ALERT, which
+                  # was active ~100% of the time on the HDD-only OSDs (2026-12-18)
+                  # and hid every other warning; it has its own rule below.
+                  expr: count(ceph_health_detail{severity="HEALTH_WARN", name!="BLUESTORE_SLOW_OP_ALERT"} == 1) > 0
                   intervalMs: 1000
                   maxDataPoints: 43200
                   refId: A
@@ -248,10 +251,93 @@ data:
             execErrState: OK
             for: 10m
             annotations:
-              description: "Ceph cluster is in HEALTH_WARN state. Check cluster status with 'ceph health detail'."
+              description: "Ceph cluster is in HEALTH_WARN state (ignoring BlueStore slow ops). Check cluster status with 'ceph health detail'."
               summary: "Ceph cluster health is warning"
             labels:
               severity: warning
+              component: ceph
+              alert_type: storage
+            isPaused: false
+          
+          - uid: ceph_bluestore_slow_ops_persistent
+            title: Ceph BlueStore Slow Ops Persistent
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 300
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  # OSDs set this when >= bluestore_slow_ops_warn_threshold (5) ops
+                  # took > 5s within bluestore_slow_ops_warn_lifetime (3600s). Held
+                  # for 6h it means an OSD is slow over and over, e.g. a dying disk.
+                  expr: max(ceph_health_detail{name="BLUESTORE_SLOW_OP_ALERT"}) == 1
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+                  refId: A
+              - refId: B
+                relativeTimeRange:
+                  from: 300
+                  to: 0
+                datasourceUid: __expr__
+                model:
+                  conditions:
+                    - evaluator:
+                        params:
+                          - 0
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                          - B
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                  datasource:
+                    type: __expr__
+                    uid: __expr__
+                  expression: A
+                  reducer: last
+                  refId: B
+                  type: reduce
+              - refId: C
+                relativeTimeRange:
+                  from: 300
+                  to: 0
+                datasourceUid: __expr__
+                model:
+                  conditions:
+                    - evaluator:
+                        params:
+                          - 0
+                          - 0
+                        type: gt
+                      operator:
+                        type: and
+                      query:
+                        params:
+                          - C
+                      reducer:
+                        params: []
+                        type: last
+                      type: query
+                  datasource:
+                    type: __expr__
+                    uid: __expr__
+                  expression: B
+                  refId: C
+                  type: threshold
+            noDataState: OK
+            execErrState: OK
+            for: 6h
+            annotations:
+              description: "BLUESTORE_SLOW_OP_ALERT has been active for 6h. Run 'ceph health detail' to see which OSD; check its disk (smartctl, grown defects) and `ceph osd perf`."
+              summary: "Ceph OSD slow BlueStore ops for 6h"
+            labels:
+              severity: info
               component: ceph
               alert_type: storage
             isPaused: false
