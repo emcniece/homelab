@@ -65,8 +65,39 @@
       changed_when: false
       check_mode: false
 
-    # Each line is "<pool> <key> <wanted> <current>".
+    # Each line is "<pool> <key> <wanted> <current>". Under --check the
+    # command is only echoed, so drift shows as "changed" without applying.
     - name: Set pool settings that differ
-      command: ceph osd pool set {{ item.split()[0] }} {{ item.split()[1] }} {{ item.split()[2] }}
+      command: "{{ 'echo ' if ansible_check_mode else '' }}ceph osd pool set {{ item.split()[0] }} {{ item.split()[1] }} {{ item.split()[2] }}"
       loop: "{{ pool_settings.stdout_lines }}"
+      check_mode: false
+      when: item.split()[2] != item.split()[3]
+
+- name: Ceph config settings
+  run_once: true
+  tags: [ceph-config]
+  block:
+    # Prints "<who> <option> <wanted> <current>" for each entry; current is
+    # "-" when the option isn't set for that exact section/mask.
+    - name: Read ceph config settings
+      shell: |
+        ceph config dump -f json | python3 -c '
+        import json, sys
+        want = json.loads(sys.argv[1])
+        have = {}
+        for e in json.load(sys.stdin):
+            who = e["section"] + ("/" + e["mask"] if e.get("mask") else "")
+            have[(who, e["name"])] = e["value"]
+        for w in want:
+            print(w["who"], w["option"], w["value"], have.get((w["who"], w["option"]), "-"))
+        ' {{ pve_ceph_config | to_json | quote }}
+      register: ceph_config_settings
+      changed_when: false
+      check_mode: false
+
+    # Under --check only echoed, like the pool settings.
+    - name: Set ceph config settings that differ
+      command: "{{ 'echo ' if ansible_check_mode else '' }}ceph config set {{ item.split()[0] }} {{ item.split()[1] }} {{ item.split()[2] }}"
+      loop: "{{ ceph_config_settings.stdout_lines }}"
+      check_mode: false
       when: item.split()[2] != item.split()[3]
