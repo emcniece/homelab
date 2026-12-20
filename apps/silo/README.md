@@ -56,8 +56,18 @@ Use fully qualified service names (`ndots: 1`, see deployment.yaml).
 No NetworkPolicies exist in `media`, so Silo reaches every service in the
 namespace and they reach it.
 
-## Not exposed (yet)
+## Jellyfin clients (Roku, Infuse, Findroid, VidHub)
 
-The Service carries the Jellyfin-compatible (8096) and Audiobookshelf (13378)
-ports, but the ingress only routes the web port. Add a host or path for them
-if a client (Infuse, Findroid) can't use the web URL.
+Point them at `https://silo-jellyfin.lab.emc2.build` (`ingress-jellyfin.yaml`,
+LAN only). That host is Silo's Jellyfin-compatible API on port 8096. The web
+host serves Silo's own app on 8080, where Jellyfin paths return the web UI,
+so a Jellyfin client can't connect there.
+
+The Audiobookshelf-compatible API (13378) is on the Service but has no
+ingress.
+
+## DNS
+
+Both hosts are in `infra/cloudflare/lab-dns.tf`. A device that uses public
+DNS (the Roku did) can't resolve a `.lab` host missing from that list, even
+though the UDM answers it on the LAN.

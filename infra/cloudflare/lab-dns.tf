@@ -42,6 +42,7 @@ locals {
     "registry",
     "sabnzbd",
     "silo",
+    "silo-jellyfin",
     "scrutiny",
     "slskd",
     "sonarr",

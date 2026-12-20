@@ -1,0 +1,35 @@
+# Silo's Jellyfin/Emby-compatible API (port 8096) on its own host, for
+# Jellyfin clients (Roku, Infuse, Findroid, VidHub). The web host
+# (ingress.yaml) serves Silo's own app on 8080, where Jellyfin paths like
+# /System/Info/Public return the web UI, so clients can't share it.
+# LAN only, like the web host. Needs its DNS record in
+# infra/cloudflare/lab-dns.tf.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: silo-jellyfin
+  namespace: media
+  labels:
+    app: silo
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.middlewares: default-lan-only@kubernetescrd,media-http-to-https-redirect-media@kubernetescrd
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: traefik
+  tls:
+  - hosts:
+    - silo-jellyfin.lab.emc2.build
+    secretName: silo-jellyfin-letsencrypt-tls
+  rules:
+  - host: silo-jellyfin.lab.emc2.build
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: silo
+            port:
+              name: jellyfin
