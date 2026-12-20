@@ -1,0 +1,16 @@
+# Silo's /config: its bundled PostgreSQL cluster, Redis data, artwork,
+# plugins and settings. RBD (RWO), not CephFS: PostgreSQL wants a block
+# device and only one pod may ever open it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: silo-config
+  namespace: media
+  labels:
+    app: silo
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 20Gi
+  storageClassName: csi-rbd-sc

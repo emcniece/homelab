@@ -1,0 +1,140 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: silo
+  namespace: media
+  labels:
+    app: silo
+spec:
+  replicas: 1
+  # The omnibus image runs its own PostgreSQL on an RWO volume: never two pods.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: silo
+  template:
+    metadata:
+      labels:
+        app: silo
+    spec:
+      # Silo's own stop sequence: fail readiness, drain requests, then stop
+      # PostgreSQL. Compose gives it 2m.
+      terminationGracePeriodSeconds: 120
+      # No runAsUser/fsGroup on purpose: the image's s6 init needs root to map
+      # the silo account onto PUID:PGID and hand /config/postgres (999),
+      # /config/redis (998) and /config/silo to their accounts. An fsGroup would
+      # add group bits PostgreSQL refuses on its data directory.
+      containers:
+      - name: silo
+        # Pre-release project: no versions yet, only ordered build-N tags.
+        # Pinned so a restart can't pull a new build (and new DB migrations).
+        # Bump deliberately; back up /config first.
+        image: ghcr.io/silo-server/silo-server:build-3569@sha256:522e2953b4fbb93940e0e21a4708332eb3ad46f5f2483dad1f480dae72dfb578
+        imagePullPolicy: IfNotPresent
+        env:
+        - {name: TZ, value: America/Vancouver}
+        # Same uid/gid as Radarr, Sonarr and SABnzbd, which own the library.
+        - {name: PUID, value: "1000"}
+        - {name: PGID, value: "1000"}
+        - {name: PORT, value: "8080"}
+        - {name: JF_PORT, value: "8096"}
+        - {name: ABS_PORT, value: "13378"}
+        - {name: SILO_PUBLIC_URL, value: https://silo.lab.emc2.build}
+        # Bundled Redis (Watch Party, search paging). Meilisearch stays off.
+        - {name: ENABLE_REDIS, value: "true"}
+        - {name: ENABLE_MEILISEARCH, value: "false"}
+        - name: SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: silo
+              key: SECRET_KEY
+        ports:
+        - {name: http, containerPort: 8080}
+        - {name: jellyfin, containerPort: 8096}
+        - {name: abs, containerPort: 13378}
+        # Silo runs DB migrations before it listens; an upgrade can take up to
+        # SILO_MIGRATE_TIMEOUT (20m). The image's HEALTHCHECK allows the same.
+        startupProbe:
+          httpGet: {path: /api/v1/health, port: http}
+          periodSeconds: 15
+          timeoutSeconds: 5
+          failureThreshold: 80
+        readinessProbe:
+          httpGet: {path: /api/v1/health, port: http}
+          periodSeconds: 15
+          timeoutSeconds: 5
+        livenessProbe:
+          httpGet: {path: /api/v1/health, port: http}
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 5
+        resources:
+          requests:
+            cpu: 100m
+            memory: 1Gi
+          limits:
+            cpu: "4"
+            # Silo + PostgreSQL + Redis + ffmpeg/ffprobe (ffprobe alone needs
+            # ~1.75GB on Blu-ray sources; see apps/jellyfin).
+            memory: 6Gi
+            # Shared slot on k3s-07's Radeon 8060S render node for VAAPI
+            # transcoding; see infra/generic-device-plugin. The image's
+            # init-adduser adds the silo account to the device's group (render).
+            devic.es/dri-render: 1
+        volumeMounts:
+        - name: config
+          mountPath: /config
+        # Same container path as Radarr, Sonarr, SABnzbd and Jellyfin, so the
+        # paths in Radarr/Sonarr webhooks match Silo's libraries with no
+        # mapping (libraries: /downloads/movies, /downloads/tv). Read-only:
+        # Silo only reads media; the *arrs own the library.
+        - name: media-library
+          mountPath: /downloads
+          readOnly: true
+        - name: transcode
+          mountPath: /tmp/silo-transcode
+        - name: download-artifacts
+          mountPath: /tmp/silo-download-artifacts
+        # PostgreSQL needs more than the 64Mi /dev/shm a pod gets by default.
+        - name: dshm
+          mountPath: /dev/shm
+      # The GPU node (k3s-07): the render node is only advertised there, and
+      # it is the only node with AVX2 (no x86-64-v3 surprises from new builds).
+      nodeSelector:
+        gpu: "true"
+      tolerations:
+      - key: gpu
+        operator: Equal
+        value: "true"
+        effect: PreferNoSchedule
+      - key: "maintenance"
+        operator: "Exists"
+        effect: "NoExecute"
+        tolerationSeconds: 30
+      # Keeps external names (TMDB, TVDB) from falling into the lab.emc2.build
+      # search-domain wildcard. Enter in-cluster URLs fully qualified
+      # (radarr.media.svc.cluster.local).
+      dnsConfig:
+        options:
+        - name: ndots
+          value: "1"
+      volumes:
+      - name: config
+        persistentVolumeClaim:
+          claimName: silo-config
+      - name: media-library
+        persistentVolumeClaim:
+          claimName: media-library
+      # Transcode segments and prepared offline downloads are scratch; losing
+      # them on a restart only means re-preparing.
+      - name: transcode
+        emptyDir:
+          sizeLimit: 30Gi
+      - name: download-artifacts
+        emptyDir:
+          sizeLimit: 20Gi
+      - name: dshm
+        emptyDir:
+          medium: Memory
+          sizeLimit: 1Gi
