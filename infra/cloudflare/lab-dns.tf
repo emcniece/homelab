@@ -41,6 +41,7 @@ locals {
     "radarr",
     "registry",
     "sabnzbd",
+    "silo",
     "scrutiny",
     "slskd",
     "sonarr",
