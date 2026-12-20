@@ -101,7 +101,7 @@ spec:
           "kamloopsdentalsociety" "lidarr" "media" "navidrome" "ollama"
           "open-terminal" "open-webui" "organizr-v2" "outline" "planka"
           "playwright-mcp" "pocket-id" "prowlarr" "radarr" "sabnzbd"
-          "scrutiny" "searxng" "slskd" "sonarr" "stegastamp" "stoat" "tdarr" "wolf") }}
+          "scrutiny" "searxng" "silo" "slskd" "sonarr" "stegastamp" "stoat" "tdarr" "wolf") }}
       syncPolicy:
         automated:
           prune: false
