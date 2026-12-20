@@ -56,12 +56,22 @@ Use fully qualified service names (`ndots: 1`, see deployment.yaml).
 No NetworkPolicies exist in `media`, so Silo reaches every service in the
 namespace and they reach it.
 
-## Jellyfin clients (Roku, Infuse, Findroid, VidHub)
+## Which address for which app
 
-Point them at `https://silo-jellyfin.lab.emc2.build` (`ingress-jellyfin.yaml`,
-LAN only). That host is Silo's Jellyfin-compatible API on port 8096. The web
-host serves Silo's own app on 8080, where Jellyfin paths return the web UI,
-so a Jellyfin client can't connect there.
+| App | Address |
+|---|---|
+| Browser, Silo's own apps (Roku, iOS/tvOS, Android) | `https://silo.lab.emc2.build` |
+| Jellyfin apps (Jellyfin for Roku, Infuse, Findroid, VidHub) | `https://silo-jellyfin.lab.emc2.build` |
+
+- `silo.lab.emc2.build` (`ingress.yaml`) is Silo's web app and native API
+  on port 8080. Jellyfin paths there return the web UI, so a Jellyfin app
+  can't connect.
+- `silo-jellyfin.lab.emc2.build` (`ingress-jellyfin.yaml`) is the
+  Jellyfin-compatible API on port 8096. Silo's own apps probe
+  `/api/v2/system/info` when connecting; this host answers 404, and they
+  report "Server update required / older Silo release" even though the
+  server is current.
+- Both are LAN only.
 
 The Audiobookshelf-compatible API (13378) is on the Service but has no
 ingress.
