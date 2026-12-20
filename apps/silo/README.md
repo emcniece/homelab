@@ -27,7 +27,7 @@ from a restored backup.
 ## Paths
 
 `media-library` is mounted read-only at `/downloads`, the same path Radarr,
-Sonarr, SABnzbd and Jellyfin use, so paths in *arr webhooks match Silo's
+Sonarr, SABnzbd and Jellyfin use, so paths reported by the *arrs match Silo's
 libraries with no mapping.
 
 | Library | Path |
@@ -40,14 +40,37 @@ libraries with no mapping.
 
 Use fully qualified service names (`ndots: 1`, see deployment.yaml).
 
-- **Requests > Radarr:** `http://radarr.media.svc.cluster.local:7878`,
+- **Requests plugin:** Admin > Integrations > Plugins > Catalog, turn on
+  **Include approved community plugins**, install **Sonarr / Radarr**
+  (`silo.requests.arr`). Without it, Admin > Requests > Settings says
+  "Install a plugin in Plugins first". The similarly named **Sonarr & Radarr
+  autoscan** (`silo.autoscan.arr`) is a different plugin and doesn't
+  provide request servers.
+- **Requests > Servers > Radarr:** `http://radarr.media.svc.cluster.local:7878`,
   Radarr's API key (Radarr > Settings > General). Root folder
   `/downloads/movies`.
-- **Requests > Sonarr:** `http://sonarr.media.svc.cluster.local:8989`,
+- **Requests > Servers > Sonarr:** `http://sonarr.media.svc.cluster.local:8989`,
   Sonarr's API key. Root folder `/downloads/tv`.
-- **Autoscan:** in Radarr and Sonarr, add a Connect > Webhook pointing at
-  `http://silo.media.svc.cluster.local:8080` with the URL/token Silo's
-  autoscan setup page shows, so imports trigger a scan of just that folder.
+- **Autoscan (required, see below):** Admin > Autoscan > Sources, add one
+  source for Radarr and one for Sonarr. No path rewrites needed. Either:
+  - *Silo polls the arr:* reuse the Requests connection; nothing to set in
+    Radarr/Sonarr.
+  - *Webhook:* Silo shows a URL ending `/api/v2/autoscan/webhooks/<token>`.
+    In Radarr/Sonarr, Settings > Connect > + > **Webhook** (not "Emby /
+    Jellyfin", which fails with 404 on `/System/Configuration`), method
+    POST, no username/password, URL
+    `http://silo.media.svc.cluster.local:8080/api/v2/autoscan/webhooks/<token>`
+    (swap the `https://silo.lab.emc2.build` prefix for the in-cluster one
+    so it doesn't hit Traefik's LAN-only filter). Triggers: On File
+    Import, On File Upgrade, On Rename, plus On Movie File Delete / On
+    Movie Delete (Radarr) or On Episode File Delete / On Series Delete
+    (Sonarr).
+
+  `/downloads` is CephFS, which Silo can't watch for changes
+  (`unsupported_filesystem` in Admin > Libraries). Without an autoscan
+  source, new files only appear after the nightly 02:00 library scan, and a
+  fulfilled request keeps showing "Request Movie". To pick up a file now,
+  scan the library from Admin > Libraries.
 - **SABnzbd:** Silo has no SABnzbd client of its own; download progress for
   requests comes from the Radarr/Sonarr queues, which already use SABnzbd
   (`http://sabnzbd.media.svc.cluster.local:8080`). No setup needed.
