@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: silo
+  namespace: media
+  labels:
+    app: silo
+spec:
+  selector:
+    app: silo
+  ports:
+  # Web app and native API. Radarr/Sonarr webhooks (autoscan) post here:
+  # http://silo.media.svc.cluster.local:8080
+  - {name: http, port: 8080, targetPort: http, protocol: TCP}
+  # Jellyfin/Emby-compatible API (Infuse, Findroid, VidHub).
+  - {name: jellyfin, port: 8096, targetPort: jellyfin, protocol: TCP}
+  # Audiobookshelf-compatible API.
+  - {name: abs, port: 13378, targetPort: abs, protocol: TCP}

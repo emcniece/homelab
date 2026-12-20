@@ -1,0 +1,31 @@
+# LAN only, like the other *.lab apps. Silo has its own accounts (first visit
+# runs onboarding), so no Organizr forward-auth in front of it.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: silo
+  namespace: media
+  labels:
+    app: silo
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.middlewares: default-lan-only@kubernetescrd,media-http-to-https-redirect-media@kubernetescrd
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: traefik
+  tls:
+  - hosts:
+    - silo.lab.emc2.build
+    secretName: silo-letsencrypt-tls
+  rules:
+  - host: silo.lab.emc2.build
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: silo
+            port:
+              name: http

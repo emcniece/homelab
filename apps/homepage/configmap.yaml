@@ -50,6 +50,10 @@ data:
                 enableMediaControl: false # optional, defaults to true
                 showEpisodeNumber: true # optional, defaults to false
                 expandOneStreamToTwoRows: false # optional, defaults to true
+        - Silo:
+            href: https://silo.lab.emc2.build
+            description: Media Server
+            icon: mdi-silo
         - Sonarr:
             href: https://sonarr.lab.emc2.build
             description: TV Shows
