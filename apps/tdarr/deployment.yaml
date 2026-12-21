@@ -182,8 +182,12 @@ spec:
           value: 'false'
         - name: transcodegpuWorkers
           value: '1'
+        # One CPU transcode: libx264 sizes its threads to the host's 27
+        # cores and each job holds ~2Gi, so two plus a GPU transcode or
+        # health check went over the 6Gi limit and were OOMKilled in a loop
+        # (342 restarts by 2026-12-20).
         - name: transcodecpuWorkers
-          value: '2'
+          value: '1'
         - name: healthcheckgpuWorkers
           value: '1'
         - name: healthcheckcpuWorkers
