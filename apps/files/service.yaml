@@ -1,0 +1,20 @@
+# Stable address for the share: \\files.lab.emc2.build\shared (Windows) or
+# smb://files.lab.emc2.build/shared. The pod uses hostNetwork (for mDNS/WSD),
+# so its own IP is whichever node it lands on; this IP never moves.
+# DNS: files.lab.emc2.build in infra/cloudflare/lab-dns.tf.
+apiVersion: v1
+kind: Service
+metadata:
+  name: samba
+  namespace: files
+  labels:
+    app: samba
+  annotations:
+    metallb.universe.tf/loadBalancerIPs: 192.168.10.94
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector:
+    app: samba
+  ports:
+  - {name: smb, port: 445, targetPort: 445, protocol: TCP}

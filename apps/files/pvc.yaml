@@ -1,0 +1,16 @@
+# The share's data. CephFS so it can be expanded in place
+# (csi-cephfs-sc has allowVolumeExpansion) and the pod can move between
+# nodes without a detach/attach.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: files-shared
+  namespace: files
+  labels:
+    app: samba
+spec:
+  accessModes: ["ReadWriteMany"]
+  resources:
+    requests:
+      storage: 200Gi
+  storageClassName: csi-cephfs-sc

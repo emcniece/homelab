@@ -1,0 +1,111 @@
+# Guest (no password) SMB share for Linux, macOS and Windows.
+#
+# hostNetwork: mDNS (Bonjour/Avahi) and WS-Discovery are link-local
+# multicast and can't leave a pod network. On the node's network, avahi
+# announces files.local / _smb._tcp on 192.168.10.x and the UDM's mDNS
+# reflector carries it to 192.168.1.x (Home Assistant's advert already
+# crosses that way). WSD (Windows "Network" view) is not reflected, so it
+# only works for Windows machines on 192.168.10.x. See README.md.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: samba
+  namespace: files
+  labels:
+    app: samba
+spec:
+  replicas: 1
+  # hostNetwork ports (445, 137-139, 5353, 3702, 5357) can only be bound by
+  # one pod per node, and two avahi daemons would fight over files.local.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: samba
+  template:
+    metadata:
+      labels:
+        app: samba
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      # Workers only: not the control plane, and not k3s-07 (wolf already
+      # runs there with hostNetwork).
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - {key: node-role.kubernetes.io/control-plane, operator: DoesNotExist}
+              - {key: gpu, operator: DoesNotExist}
+      initContainers:
+      # Guests are mapped to nobody (65534). The CephFS volume root starts
+      # out root:root 0755, so make it writable for them.
+      - name: share-perms
+        image: busybox:1.36.1
+        command: ["sh", "-c", "chown 65534:65534 /shares/shared && chmod 2775 /shares/shared"]
+        volumeMounts:
+        - {name: shared, mountPath: /shares/shared}
+      containers:
+      - name: samba
+        # smbd + nmbd + avahi + wsdd2. Tag = alpine 3.25.1, Samba 4.23.15.
+        image: ghcr.io/servercontainers/samba:a3.25.1-s4.23.15-r0
+        imagePullPolicy: IfNotPresent
+        env:
+        - {name: TZ, value: America/Vancouver}
+        # mDNS name: files.local. Icon in Finder: rack server.
+        - {name: AVAHI_NAME, value: files}
+        - {name: AVAHI_INTERFACES, value: eth0}
+        - {name: MODEL, value: "MacPro7,1@ECOLOR=226,226,224"}
+        - {name: SAMBA_CONF_SERVER_STRING, value: "Homelab files"}
+        # SAMBA_GLOBAL_CONFIG_<key>=<value>: the key comes from the variable
+        # name (_SPACE_ -> " "), and the entrypoint word-splits `env`, so
+        # values must not contain spaces.
+        # NetBIOS/WSD name, so Windows shows FILES and not the node name.
+        - {name: SAMBA_GLOBAL_CONFIG_netbios_SPACE_name, value: FILES}
+        # Only answer on the LAN NIC, not on cni0/flannel/veths.
+        - {name: SAMBA_GLOBAL_CONFIG_interfaces, value: "lo,eth0"}
+        - {name: SAMBA_GLOBAL_CONFIG_bind_SPACE_interfaces_SPACE_only, value: "yes"}
+        # Unknown users and empty logins become the guest account (nobody).
+        - {name: SAMBA_CONF_MAP_TO_GUEST, value: "Bad User"}
+        # The image sets "wide links = yes" globally; the guest share turns it
+        # off so symlinks can't point out of the volume.
+        - name: SAMBA_VOLUME_CONFIG_shared
+          value: >-
+            [shared];
+            path = /shares/shared;
+            comment = Shared files;
+            browseable = yes;
+            read only = no;
+            guest ok = yes;
+            guest only = yes;
+            force user = nobody;
+            force group = nobody;
+            create mask = 0664;
+            force create mode = 0664;
+            directory mask = 2775;
+            force directory mode = 2775;
+            wide links = no
+        ports:
+        - {name: smb, containerPort: 445, protocol: TCP}
+        securityContext:
+          # wsdd2 needs CAP_NET_ADMIN (image README); smbd/nmbd run as root.
+          capabilities:
+            add: ["NET_ADMIN"]
+        readinessProbe:
+          tcpSocket: {port: 445}
+          periodSeconds: 10
+        livenessProbe:
+          tcpSocket: {port: 445}
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          failureThreshold: 5
+        resources:
+          requests: {cpu: 50m, memory: 128Mi}
+          limits: {memory: 1Gi}
+        volumeMounts:
+        - {name: shared, mountPath: /shares/shared}
+      volumes:
+      - name: shared
+        persistentVolumeClaim:
+          claimName: files-shared
