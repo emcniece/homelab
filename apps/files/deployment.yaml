@@ -1,4 +1,6 @@
-# Guest (no password) SMB share for Linux, macOS and Windows.
+# Password-protected SMB share for Linux, macOS and Windows: one shared
+# login (files), signing required, so Windows clients work with their
+# default security settings (no insecure guest logons).
 #
 # hostNetwork: mDNS (Bonjour/Avahi) and WS-Discovery are link-local
 # multicast and can't leave a pod network. On the node's network, avahi
@@ -39,11 +41,11 @@ spec:
               - {key: node-role.kubernetes.io/control-plane, operator: DoesNotExist}
               - {key: gpu, operator: DoesNotExist}
       initContainers:
-      # Guests are mapped to nobody (65534). The CephFS volume root starts
-      # out root:root 0755, so make it writable for them.
+      # Everything is owned by the files user (1000). The CephFS volume
+      # root starts out root:root 0755, so hand it over.
       - name: share-perms
         image: busybox:1.36.1
-        command: ["sh", "-c", "chown 65534:65534 /shares/shared && chmod 2775 /shares/shared"]
+        command: ["sh", "-c", "chown 1000:1000 /shares/shared && chmod 2775 /shares/shared"]
         volumeMounts:
         - {name: shared, mountPath: /shares/shared}
       containers:
@@ -66,9 +68,20 @@ spec:
         # Only answer on the LAN NIC, not on cni0/flannel/veths.
         - {name: SAMBA_GLOBAL_CONFIG_interfaces, value: "lo,eth0"}
         - {name: SAMBA_GLOBAL_CONFIG_bind_SPACE_interfaces_SPACE_only, value: "yes"}
-        # Unknown users and empty logins become the guest account (nobody).
-        - {name: SAMBA_CONF_MAP_TO_GUEST, value: "Bad User"}
-        # The image sets "wide links = yes" globally; the guest share turns it
+        # The one login. Password from OpenBao (externalsecret.yaml).
+        - name: ACCOUNT_files
+          valueFrom:
+            secretKeyRef: {name: samba, key: PASSWORD}
+        - {name: UID_files, value: "1000"}
+        # No guests, no anonymous share listing.
+        - {name: SAMBA_CONF_MAP_TO_GUEST, value: Never}
+        - {name: SAMBA_GLOBAL_CONFIG_restrict_SPACE_anonymous, value: "2"}
+        # SMB3 only, signing required (Windows 11 24H2 requires it by
+        # default anyway), encryption when the client supports it.
+        - {name: SAMBA_GLOBAL_CONFIG_server_SPACE_min_SPACE_protocol, value: SMB3}
+        - {name: SAMBA_GLOBAL_CONFIG_server_SPACE_signing, value: mandatory}
+        - {name: SAMBA_GLOBAL_CONFIG_server_SPACE_smb_SPACE_encrypt, value: desired}
+        # The image sets "wide links = yes" globally; the share turns it
         # off so symlinks can't point out of the volume.
         - name: SAMBA_VOLUME_CONFIG_shared
           value: >-
@@ -77,10 +90,10 @@ spec:
             comment = Shared files;
             browseable = yes;
             read only = no;
-            guest ok = yes;
-            guest only = yes;
-            force user = nobody;
-            force group = nobody;
+            guest ok = no;
+            valid users = files;
+            force user = files;
+            force group = files;
             create mask = 0664;
             force create mode = 0664;
             directory mask = 2775;
