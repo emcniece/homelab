@@ -1,6 +1,8 @@
-# Password-protected SMB share for Linux, macOS and Windows: one shared
-# login (files), signing required, so Windows clients work with their
-# default security settings (no insecure guest logons).
+# Password-protected SMB share for Linux, macOS and Windows. One account
+# per person (from OpenBao), so every file and every audit log line names
+# who did it. Clients send their OS username (mapped by the username map),
+# so people only type the password. Signing is required, so Windows clients
+# keep their default security settings.
 #
 # hostNetwork: mDNS (Bonjour/Avahi) and WS-Discovery are link-local
 # multicast and can't leave a pod network. On the node's network, avahi
@@ -41,11 +43,12 @@ spec:
               - {key: node-role.kubernetes.io/control-plane, operator: DoesNotExist}
               - {key: gpu, operator: DoesNotExist}
       initContainers:
-      # Everything is owned by the files user (1000). The CephFS volume
-      # root starts out root:root 0755, so hand it over.
+      # Files are owned by whoever created them and share group files
+      # (1000), which everyone writes through. The CephFS volume root starts
+      # out root:root 0755.
       - name: share-perms
         image: busybox:1.36.1
-        command: ["sh", "-c", "chown 1000:1000 /shares/shared && chmod 2775 /shares/shared"]
+        command: ["sh", "-c", "chgrp 1000 /shares/shared && chmod 2775 /shares/shared"]
         volumeMounts:
         - {name: shared, mountPath: /shares/shared}
       containers:
@@ -53,6 +56,9 @@ spec:
         # smbd + nmbd + avahi + wsdd2. Tag = alpine 3.25.1, Samba 4.23.15.
         image: ghcr.io/servercontainers/samba:a3.25.1-s4.23.15-r0
         imagePullPolicy: IfNotPresent
+        envFrom:
+        - secretRef:
+            name: samba
         env:
         - {name: TZ, value: America/Vancouver}
         # mDNS name: files.local. Icon in Finder: rack server.
@@ -68,11 +74,19 @@ spec:
         # Only answer on the LAN NIC, not on cni0/flannel/veths.
         - {name: SAMBA_GLOBAL_CONFIG_interfaces, value: "lo,eth0"}
         - {name: SAMBA_GLOBAL_CONFIG_bind_SPACE_interfaces_SPACE_only, value: "yes"}
-        # The one login. Password from OpenBao (externalsecret.yaml).
-        - name: ACCOUNT_files
-          valueFrom:
-            secretKeyRef: {name: samba, key: PASSWORD}
-        - {name: UID_files, value: "1000"}
+        # Shared group for the share; the per-person accounts (ACCOUNT_*/
+        # UID_* via envFrom) all write through it.
+        - {name: GROUP_files, value: "1000"}
+        # smbd runs under runit with stdout on /dev/null, so the image's
+        # "log file = /dev/stdout" went nowhere. PID 1's stdout is the
+        # container log. No rotation (it would try to rename the pipe).
+        - {name: SAMBA_GLOBAL_CONFIG_log_SPACE_file, value: /proc/1/fd/1}
+        - {name: SAMBA_GLOBAL_CONFIG_max_SPACE_log_SPACE_size, value: "0"}
+        # One line per message (timestamp inline), so each audit entry is one
+        # Loki line.
+        - {name: SAMBA_GLOBAL_CONFIG_debug_SPACE_prefix_SPACE_timestamp, value: "yes"}
+        # Map the names clients send (Finder: full name) to accounts.
+        - {name: SAMBA_GLOBAL_CONFIG_username_SPACE_map, value: /etc/samba/usermap/USERNAME_MAP}
         # No guests, no anonymous share listing.
         - {name: SAMBA_CONF_MAP_TO_GUEST, value: Never}
         - {name: SAMBA_GLOBAL_CONFIG_restrict_SPACE_anonymous, value: "2"}
@@ -81,6 +95,15 @@ spec:
         - {name: SAMBA_GLOBAL_CONFIG_server_SPACE_min_SPACE_protocol, value: SMB3}
         - {name: SAMBA_GLOBAL_CONFIG_server_SPACE_signing, value: mandatory}
         - {name: SAMBA_GLOBAL_CONFIG_server_SPACE_smb_SPACE_encrypt, value: desired}
+        # No vfs_fruit on this share and nt acl support = no: with fruit, macOS
+        # chmods every new file to 0644 right after creating it (fruit applies
+        # its Unix-mode request whatever fruit:nfs_aces says), and a
+        # create-time security descriptor gave dirs 0755, so other people
+        # couldn't edit. Plain owner/group modes only; streams_xattr still
+        # keeps Mac metadata/resource forks (no ._ files).
+        # Audit: connects and every create/open, mkdir, rename and delete,
+        # as user|client IP|client name|share, to stdout (Alloy -> Loki,
+        # 14 days). Grafana: {namespace="files"} |= "unlinkat"
         # The image sets "wide links = yes" globally; the share turns it
         # off so symlinks can't point out of the volume.
         - name: SAMBA_VOLUME_CONFIG_shared
@@ -91,9 +114,13 @@ spec:
             browseable = yes;
             read only = no;
             guest ok = no;
-            valid users = files;
-            force user = files;
             force group = files;
+            nt acl support = no;
+            vfs objects = catia streams_xattr full_audit;
+            full_audit:syslog = false;
+            full_audit:prefix = %u|%I|%m|%S;
+            full_audit:success = connect disconnect create_file mkdirat renameat unlinkat;
+            full_audit:failure = connect create_file mkdirat renameat unlinkat;
             create mask = 0664;
             force create mode = 0664;
             directory mask = 2775;
@@ -118,7 +145,11 @@ spec:
           limits: {memory: 1Gi}
         volumeMounts:
         - {name: shared, mountPath: /shares/shared}
+        - {name: usermap, mountPath: /etc/samba/usermap, readOnly: true}
       volumes:
+      - name: usermap
+        secret:
+          secretName: samba-usermap
       - name: shared
         persistentVolumeClaim:
           claimName: files-shared

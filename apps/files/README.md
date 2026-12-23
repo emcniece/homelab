@@ -5,8 +5,9 @@ A password-protected SMB share on CephFS for moving files between Linux, macOS a
 | | |
 |---|---|
 | Share | `shared` (200Gi CephFS PVC `files/files-shared`, expandable) |
-| Access | one shared login `files`, read/write, LAN only; SMB3 only, signing required, encryption when the client supports it |
-| Password | OpenBao `homelab/files/samba` (`bao kv get -mount=homelab -field=PASSWORD files/samba`), via `externalsecret.yaml` |
+| Access | one account per person, read/write, LAN only; SMB3 only, signing required, encryption when the client supports it |
+| Accounts | OpenBao `homelab/files/samba` (`ACCOUNT_<user>` = password, `UID_<user>`), username map in `homelab/files/samba-usermap`; names kept out of this public repo |
+| Audit | every connect, create/open, rename and delete, with user and client IP, in Loki for 14 days |
 | Stable address | `192.168.10.94` (MetalLB) = `files.lab.emc2.build` |
 | Bonjour name | `files.local` (shown as **files** in Finder / Nautilus / Dolphin) |
 | Image | `ghcr.io/servercontainers/samba` (smbd, nmbd, avahi, wsdd2) |
@@ -23,12 +24,15 @@ Network controller's local DNS records, next to pve1-4).
 
 ## Connecting
 
-| OS | How |
-|---|---|
-| macOS | Finder sidebar, Network, **files**; or Go > Connect to Server, `smb://files.lab.emc2.build/shared`. Log in as `files` and save it in the Keychain |
-| Linux (GNOME/KDE) | Files, Other Locations / Network, **files**; or `smb://files.lab.emc2.build/shared`, user `files` |
-| Linux (fstab) | `//files.lab.emc2.build/shared /mnt/files cifs credentials=/etc/files.cred,uid=1000,gid=1000,vers=3.1.1,seal,_netdev,nofail 0 0` with `/etc/files.cred` (mode 600) holding `username=files` and `password=...` (needs `cifs-utils`) |
-| Windows | Map network drive, `\\files.lab.emc2.build\shared`, tick *Connect using different credentials*, user `files` (see below) |
+People type **only the password**. Each OS sends its own default username,
+and the username map (OpenBao) maps it to the person's account:
+
+| OS | How | Username sent |
+|---|---|---|
+| macOS | Finder sidebar, Network, **files**; or Go > Connect to Server, `smb://files.lab.emc2.build/shared`. Enter the password, tick *Remember this password in my keychain* | the Mac account's **full name** (`id -F`): needs a map entry |
+| Linux (GNOME/KDE) | Files, Other Locations / Network, **files**; or `smb://files.lab.emc2.build/shared` | the Linux username |
+| Linux (fstab) | `//files.lab.emc2.build/shared /mnt/files cifs credentials=/etc/files.cred,uid=1000,gid=1000,vers=3.1.1,seal,_netdev,nofail 0 0`, `/etc/files.cred` (mode 600) with `username=<user>` and `password=...` (needs `cifs-utils`) | as written |
+| Windows | Explorer: `\\files.lab.emc2.build\shared` (see below) | the Windows username, or the Microsoft account email |
 
 ## Discovery: how it works and its limits
 
@@ -51,24 +55,55 @@ moves. The MetalLB IP and DNS name stay the same: use them for fstab and mapped 
 ## Windows
 
 Windows works with its default SMB security settings: no insecure guest
-logons, and signing is required on both ends. In PowerShell (not admin):
+logons, and signing is required on both ends. Windows first tries the
+signed-in user's name and password. If the share password matches the
+Windows password, the drive opens with no prompt. Otherwise Windows asks once
+and remembers it:
 
 ```powershell
-New-SmbMapping -LocalPath 'S:' -RemotePath '\\files.lab.emc2.build\shared' `
-  -UserName 'files' -Password '<password>' -Persistent $true
+New-SmbMapping -LocalPath 'S:' -RemotePath '\\files.lab.emc2.build\shared' -Persistent $true
 ```
 
-or `cmdkey /add:files.lab.emc2.build /user:files /pass:<password>` and then
-map it in Explorer. A PC that ran the guest workaround while the share was
-guest-only (2026-12-22) should go back to the defaults:
+`whoami` shows the name Windows sends. Microsoft-account sign-ins may send the
+email address, so add it to the username map.
+
+A PC that ran the guest workaround while the share was guest-only
+(2026-12-22) should go back to the defaults:
 
 ```powershell
 Set-SmbClientConfiguration -EnableInsecureGuestLogons $false -RequireSecuritySignature $true -Force
 ```
 
-The guest setup failed with "The specified network password is not correct",
-and that led to the switch: Windows 11 24H2 requires signing, which a guest
-session can't do.
+## Accounts and the username map
+
+```bash
+# list accounts
+bao kv get -mount=homelab -format=json files/samba | jq '.data.data|keys'
+# add a person (next free UID, never reuse one; no "-" in the name, map it instead)
+bao kv patch -mount=homelab files/samba ACCOUNT_<user>="$PW" UID_<user>=<uid>
+kubectl --context homelab -n files annotate externalsecret samba force-sync=$(date +%s) --overwrite
+kubectl --context homelab -n files rollout restart deploy/samba   # accounts are made at start
+# username map: <account> = <other names>, quote names with spaces
+bao kv get -mount=homelab -field=USERNAME_MAP files/samba-usermap > map
+#   e.g.  someone = "Their Full Name" them@outlook.com
+bao kv put -mount=homelab files/samba-usermap USERNAME_MAP=@map
+kubectl --context homelab -n files annotate externalsecret samba-usermap force-sync=$(date +%s) --overwrite
+```
+
+Passwords can't contain spaces or backslashes: the image runs `ACCOUNT_*` through a
+word-splitting `env` loop and `echo -e`. Account names can't contain `-`,
+because the entrypoint `unset`s `ACCOUNT_<name>` and a hyphen makes that a fatal
+error that kills startup. Use `_` and map the hyphenated name.
+
+## Tracing a file
+
+- **Who created it**: `kubectl -n files exec deploy/samba -c samba -- ls -l /shares/shared/<path>`
+  (owner = account; UIDs are in OpenBao).
+- **Who touched it** (last 14 days): Grafana Explore, Loki,
+  `{namespace="files"} |= "<filename>"`. Lines look like
+  `user|client IP|client name|shared|op|ok|...|path`. Useful ops are `create_file` (the
+  disposition `create`/`overwrite_if` means written; `open` usually means read), `renameat`, and
+  `unlinkat` (delete).
 
 ## Design notes
 
@@ -76,15 +111,20 @@ session can't do.
   already uses hostNetwork). The pod binds 445, 137-139, 5353, 3702 and 5357 on its
   node, so `replicas: 1` with `Recreate`. smbd/nmbd answer only on `lo,eth0`
   (`bind interfaces only`), not on cni0/flannel.
-- **Permissions**: the `files` user is UID/GID 1000. An init container chowns
-  the volume root to 1000, and `force user/group = files` keeps every file owned
-  by it. Masks are 0664 for files and 2775 for dirs. `map to guest = Never` and
-  `restrict anonymous = 2`: no guests, and no share listing without a login.
-- **Password**: the image puts `ACCOUNT_files` through a word-splitting `env`
-  loop and `echo -e`, so keep it free of spaces and backslashes. After changing
-  it in OpenBao: `kubectl -n files annotate externalsecret samba
-  force-sync=$(date +%s) --overwrite`, then `kubectl -n files rollout restart
-  deploy/samba` (the account is created at container start).
+- **Permissions**: files are owned by the account that created them, and all
+  of them share group `files` (GID 1000, `force group`), so anyone can edit, rename
+  or delete anything. Masks: 0664 for files, 2775 for dirs. The init container sets the
+  volume root to group 1000 and mode 2775. `map to guest = Never` and `restrict anonymous = 2`: no
+  guests, and no share listing without a login.
+- **No vfs_fruit on the share** (and `nt acl support = no`). With fruit, macOS
+  chmods every new file to 0644 straight after creating it: fruit applies its
+  Unix-mode request whatever `fruit:nfs_aces` is set to. Other people then
+  couldn't edit those files. `streams_xattr` still keeps resource forks and
+  Finder info, so no `._` files.
+- **Logging**: smbd runs under runit with stdout on /dev/null, so the image's
+  `log file = /dev/stdout` went nowhere. `log file = /proc/1/fd/1` (the
+  container log), `max log size = 0`, and `debug prefix timestamp = yes` give one line per entry.
+  The audit uses `full_audit:syslog = false`, so it goes into that log.
 - **`wide links = no`** on the share (the image sets it to yes globally).
 - **Config env quirk**: `SAMBA_GLOBAL_CONFIG_<key>=<value>` takes the key from
   the variable name (`_SPACE_` becomes a space). The entrypoint word-splits `env`, so values
