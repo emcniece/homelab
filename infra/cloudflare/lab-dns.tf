@@ -62,3 +62,15 @@ resource "cloudflare_dns_record" "lab" {
   ttl     = 1     # automatic
   comment = "homelab Traefik (LAN); managed-by: terraform emcniece/homelab infra/cloudflare"
 }
+
+# SMB share (apps/files): MetalLB IP, not Traefik. SMB isn't HTTP, so it
+# can't go through the Ingress.
+resource "cloudflare_dns_record" "lab_files" {
+  zone_id = data.cloudflare_zone.main.zone_id
+  name    = "files.lab.${var.zone_name}"
+  type    = "A"
+  content = "192.168.10.94" # files/samba LoadBalancer
+  proxied = false           # private IP; LAN only
+  ttl     = 1               # automatic
+  comment = "homelab SMB share (LAN); managed-by: terraform emcniece/homelab infra/cloudflare"
+}
