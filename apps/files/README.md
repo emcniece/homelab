@@ -55,24 +55,45 @@ moves. The MetalLB IP and DNS name stay the same: use them for fstab and mapped 
 ## Windows
 
 Windows works with its default SMB security settings: no insecure guest
-logons, and signing is required on both ends. Windows first tries the
-signed-in user's name and password. If the share password matches the
-Windows password, the drive opens with no prompt. Otherwise Windows asks once
-and remembers it:
+logons, and signing is required on both ends. Use `net use`, not
+`New-SmbMapping`: a drive mapped with `New-SmbMapping` doesn't show in an open
+Explorer until Explorer restarts. A mapping made in an admin PowerShell is
+invisible to the normal Explorer session.
 
-```powershell
-New-SmbMapping -LocalPath 'S:' -RemotePath '\\files.lab.emc2.build\shared' -Persistent $true
-```
+Instructions to hand to users:
 
-`whoami` shows the name Windows sends. Microsoft-account sign-ins may send the
-email address, so add it to the username map.
+1. Press the **Windows key**, type **powershell**, and press **Enter**. (On
+   Windows 11 the result may be called **Terminal**, which is fine.)
+2. Run this, replacing `<your-username>` with the share username you were given:
+   ```powershell
+   net use S: \\files.lab.emc2.build\shared /user:<your-username> /persistent:yes
+   ```
+3. Enter the share password when asked.
+4. Open File Explorer, **This PC**. The drive is listed as **S:** under "Network
+   locations", and it reconnects automatically after each login.
 
-A PC that ran the guest workaround while the share was guest-only
-(2026-12-22) should go back to the defaults:
+**If you used the guest-access setup earlier**, restore the Windows defaults
+first. Do this once, before step 2:
 
-```powershell
-Set-SmbClientConfiguration -EnableInsecureGuestLogons $false -RequireSecuritySignature $true -Force
-```
+- Press the **Windows key**, type **powershell**, press **Ctrl+Shift+Enter**,
+  and click **Yes**.
+- Run:
+  ```powershell
+  Set-SmbClientConfiguration -EnableInsecureGuestLogons $false -RequireSecuritySignature $true -Force
+  ```
+
+**Troubleshooting**
+
+- **Drive doesn't appear:** run `Stop-Process -Name explorer -Force`. Explorer
+  restarts with the drive showing.
+- **"The specified network password is not correct":** check the username and
+  password.
+- **"The local device name is already in use":** use another letter instead of
+  `S:`, e.g. `T:`.
+
+Notes: each person needs an account first (see below). `whoami` shows the name
+Windows sends. If the share password matches the Windows password, Windows can
+connect without `/user` or a prompt.
 
 ## Accounts and the username map
 
