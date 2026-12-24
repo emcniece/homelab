@@ -1,0 +1,28 @@
+# Deploys new card-layers images. CI (emcniece/card-layers
+# .github/workflows/release.yml) pushes ghcr.io/emcniece/card-layers:main; the
+# digest strategy follows that tag and writes name@sha256:... into Helm parameter
+# image.pins.app on Application card-layers-app (method: argocd, nothing committed).
+# One image runs web, worker and the migrate hook, so one pin covers all three.
+# The ApplicationSet ignores .spec.source.helm.parameters
+# (argocd/apps/card-layers-app.yaml), or the root app would wipe the pin.
+apiVersion: argocd-image-updater.argoproj.io/v1alpha1
+kind: ImageUpdater
+metadata:
+  name: card-layers
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  writeBackConfig:
+    method: argocd
+  applicationRefs:
+    - namePattern: card-layers-app
+      images:
+        - alias: app
+          imageName: ghcr.io/emcniece/card-layers:main
+          manifestTargets:
+            helm:
+              spec: image.pins.app
+          commonUpdateSettings:
+            updateStrategy: digest
+            platforms: ["linux/amd64"]
