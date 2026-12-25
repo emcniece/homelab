@@ -24,7 +24,11 @@ a worker.
 - Data: one `csi-cephfs-sc` RWX PVC (`card-layers-data`) shared by web and worker:
   user workspaces, fonts / icons, the rembg model, backups. Kept on prune.
 - Ingress: traefik, `letsencrypt-prod`, http-to-https redirect, gzip (except the
-  job event stream). No DNS change: `*.emc2.build` covers it.
+  job event stream).
+- DNS: a proxied Cloudflare record (`pokemon` in `infra/cloudflare/public-apps.tf`).
+  The router only forwards 80/443 from Cloudflare, so the DNS-only wildcard
+  doesn't reach it. Cloudflare caps request bodies at 100 MB, so split larger zip
+  imports.
 - Mail: `mail.hostedemail.com:587` with STARTTLS, like Scrutiny and Pocket ID.
 
 Don't `helm upgrade` or `helm uninstall` the release: Argo owns it, and uninstall
