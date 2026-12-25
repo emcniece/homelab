@@ -21,6 +21,7 @@ locals {
     belay-app  = "belay"
     gspr       = "gspr"
     stegastamp = "stegastamp (apps/stegastamp)"
+    pokemon    = "card-layers (apps/card-layers)"
     # Two labels deep: Universal SSL covers *.emc2.build only.
     "mcp.gspr" = "gspr MCP endpoint"
   }
