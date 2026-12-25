@@ -53,10 +53,12 @@ deletes the database.
    `argocd/apps/applicationset.yaml`.
 6. Push the app repo's main once so CI publishes the first image.
 7. Fonts and energy icons aren't in the image. Copy them onto the data volume from
-   a checkout of the app repo that has them:
+   a checkout of the app repo that has them (`kubectl cp` needs a pod name, not
+   `deploy/...`). Done 2026-12-24:
    ```sh
-   kubectl -n card-layers cp fonts/. deploy/card-layers-worker:/data/shared/fonts/
-   kubectl -n card-layers cp assets/icons/. deploy/card-layers-worker:/data/shared/icons/
+   POD=$(kubectl -n card-layers get pod -l app.kubernetes.io/component=worker -o jsonpath='{.items[0].metadata.name}')
+   kubectl -n card-layers cp -c worker fonts/. $POD:/data/shared/fonts/
+   kubectl -n card-layers cp -c worker assets/icons/. $POD:/data/shared/icons/
    ```
 8. First admin invite:
    ```sh
