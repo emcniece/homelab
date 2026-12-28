@@ -40,10 +40,13 @@ spec:
         resources:
           requests:
             cpu: 25m
-            memory: 128Mi
+            memory: 512Mi
           limits:
             cpu: "2"
-            memory: 512Mi
+            # SABnzbd reserves 512Mi of this for itself and caps its article cache
+            # (cache_limit, 1G) to the rest. Socket buffers count too (~230MB at
+            # 100 connections); at 512Mi it was OOMKilled when downloads resumed.
+            memory: 2Gi
         volumeMounts:
         - mountPath: /config
           name: sabnzbd-config
